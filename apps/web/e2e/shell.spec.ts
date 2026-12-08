@@ -214,3 +214,21 @@ test("the shortcut sheet opens with ?, from Help and from ⌘K; ⌘K can also re
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("onboarding")).toBeVisible();
 });
+
+// QA: ⌘K cut component names short ("Ad…", "Add P…"); the name wins and the description truncates.
+test("⌘K shows component names in full; descriptions truncate instead", async ({ page }) => {
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/en/lab");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type("Add");
+  const option = page.getByRole("option", { name: /^Add PostgreSQL/ });
+  await expect(option).toBeVisible();
+  const title = option.getByText("Add PostgreSQL", { exact: true });
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  for (const o of (await page.getByRole("option").all()).slice(0, 8)) {
+    const t = o.locator("span").first();
+    expect(await t.evaluate((el) => el.scrollWidth <= el.clientWidth), (await t.textContent()) ?? "").toBe(true);
+  }
+});

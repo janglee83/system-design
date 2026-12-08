@@ -61,8 +61,9 @@ export function CommandPalette({
                         }}
                         className="flex cursor-default items-center gap-3 rounded-md px-2 py-1.5 text-body data-[selected=true]:bg-surface-2"
                       >
-                        <span className="min-w-0 flex-1 truncate">{item.title[lang]}</span>
-                        {item.subtitle ? <span className="truncate text-caption text-text-3">{item.subtitle[lang]}</span> : null}
+                        {/* The name wins; the description takes what is left and truncates (QA). */}
+                        <span className="max-w-[75%] shrink-0 truncate">{item.title[lang]}</span>
+                        {item.subtitle ? <span className="min-w-0 flex-1 truncate text-caption text-text-3">{item.subtitle[lang]}</span> : null}
                       </Command.Item>
                     ))}
                   </Command.Group>
