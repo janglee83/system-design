@@ -3,6 +3,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
+import { placeCoach } from "./coach-place";
 import type { OnboardingTask } from "./onboarding-model";
 
 /** "Chỉ cho tôi" steps: which `[data-tour]` target each task spotlights (design-system §10). */
@@ -23,11 +24,18 @@ export function CoachBubble({ task, onClose, onNext }: { task: OnboardingTask; o
   const step = COACH_STEPS[task]!;
   const [rect, setRect] = useState<DOMRect | null>(null);
   const card = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
     setRect(el ? el.getBoundingClientRect() : null);
   }, [step.target]);
+  // Placed once the card has its size, so it always fits inside the window (QA: step 4 was clipped).
+  useLayoutEffect(() => {
+    const c = card.current;
+    if (!c) return;
+    setPos(placeCoach(rect, { width: c.offsetWidth, height: c.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }));
+  }, [rect, task]);
   useEffect(() => {
     card.current?.focus();
     const onKey = (e: KeyboardEvent) => {
@@ -41,9 +49,6 @@ export function CoachBubble({ task, onClose, onNext }: { task: OnboardingTask; o
   }, [onClose, task]);
 
   const next = ORDER[ORDER.indexOf(task) + 1];
-  // Beside the target: to its right when there is room, else below it.
-  const left = rect ? (rect.right + 340 < window.innerWidth ? rect.right + 16 : Math.max(16, rect.left)) : 16;
-  const top = rect ? (rect.right + 340 < window.innerWidth ? rect.top + 16 : rect.bottom + 12) : 80;
   return (
     <>
       {rect ? (
@@ -60,7 +65,7 @@ export function CoachBubble({ task, onClose, onNext }: { task: OnboardingTask; o
         aria-label={t("step", { n: step.n })}
         tabIndex={-1}
         className="fixed z-50 w-[320px] rounded-lg border border-border bg-surface p-4 shadow-3 outline-none"
-        style={{ left, top: Math.min(top, window.innerHeight - 220) }}
+        style={pos ?? { left: 16, top: 80, visibility: "hidden" }}
       >
         <p className="num text-caption text-accent-text">{t("step", { n: step.n })}</p>
         <p className="mt-1 text-heading">{t(`${task}.title`)}</p>

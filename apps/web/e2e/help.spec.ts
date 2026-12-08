@@ -118,3 +118,27 @@ test("until the first run the checklist waits in the results panel; then in its 
   await dropOnChecklist(page, "Máy chủ web");
   await expect(page.locator(".react-flow__node")).toHaveCount(before + 1);
 });
+
+// QA: every coach step keeps its card, text and buttons inside the window.
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+]) {
+  test(`every coach step stays inside the window at ${size.width}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto("/vi/lab");
+    await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+    await page.getByRole("button", { name: "Chỉ cho tôi" }).click();
+    for (let n = 1; n <= 4; n++) {
+      const coach = page.getByRole("dialog", { name: `Bước ${n}/4` });
+      await expect(coach).toBeVisible();
+      const b = (await coach.boundingBox())!;
+      expect(b.x >= 0 && b.y >= 0 && b.x + b.width <= size.width && b.y + b.height <= size.height, JSON.stringify({ n, b })).toBe(true);
+      const action = coach.getByRole("button", { name: n < 4 ? "Tiếp" : "Xong" });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await action.click();
+    }
+    await expect(page.getByRole("dialog", { name: /^Bước/ })).toHaveCount(0);
+  });
+}
