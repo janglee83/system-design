@@ -6,6 +6,7 @@ import { META_BY_KIND, meta } from "../test/metas";
 import {
   autoLayout,
   connectNodes,
+  openConnect,
   copySelection,
   deleteSelection,
   duplicateSelection,
@@ -17,6 +18,7 @@ import {
   ungroupSelection,
 } from "./commands";
 import { createDesignStore } from "./store/design-store";
+import { createUiStore } from "./store/ui-store";
 
 describe("connectNodes", () => {
   it("connects, selects the new edge, and records one history step", () => {
@@ -152,3 +154,26 @@ describe("layout and group commands", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("openConnect (QA: C connected from the selection, not the focused node)", () => {
+  it("prefers the focused canvas node over the selection, and falls back to the one selected node", () => {
+    const api = createDesignStore(threeNodes());
+    const ui = createUiStore();
+    const [a, b] = api.getState().design.nodes.map((n) => n.id);
+    api.getState().select({ nodes: [b!], edges: [], groups: [] });
+    openConnect(api, ui, a);
+    expect(api.getState().selection.nodes).toEqual([a]);
+    expect(ui.getState().connectOpen).toBe(true);
+
+    ui.getState().set({ connectOpen: false });
+    openConnect(api, ui, null);
+    expect(api.getState().selection.nodes).toEqual([a]);
+    expect(ui.getState().connectOpen).toBe(true);
+
+    ui.getState().set({ connectOpen: false });
+    api.getState().select({ nodes: [], edges: [], groups: [] });
+    openConnect(api, ui, null);
+    expect(ui.getState().connectOpen).toBe(false);
+  });
+});
+

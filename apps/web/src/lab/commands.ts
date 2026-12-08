@@ -92,11 +92,12 @@ export function toggleMinimap(ui: UiStore, api: DesignStore): void {
   saveMinimapChoice(!shown);
 }
 
-/** Opens the keyboard connect picker when exactly one node is selected (R13). */
+/** Opens the keyboard connect picker from the focused canvas node, or the one selected node (R13). */
 export function openConnect(api: DesignStore, ui: UiStore, focusedNodeId?: string | null): void {
-  // The one selected node, or the canvas node that has keyboard focus (Tab, then C).
+  // The canvas node with keyboard focus wins (Tab, then C), even over another selected node (QA);
+  // without one, the single selected node.
   const sel = api.getState().selection.nodes;
-  const source = sel.length === 1 ? sel[0] : focusedNodeId;
+  const source = focusedNodeId ?? (sel.length === 1 ? sel[0] : null);
   if (!source) return;
   if (sel.length !== 1 || sel[0] !== source) api.getState().select({ nodes: [source], edges: [], groups: [] });
   ui.getState().set({ connectOpen: true });

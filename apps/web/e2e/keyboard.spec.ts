@@ -55,3 +55,15 @@ test("arrow keys move a focused node by one grid step, and undo puts it back", a
   await page.keyboard.press("Control+z");
   await expect.poll(async () => Math.round((await page.getByTestId("node-web-server-1").boundingBox())!.x)).toBe(Math.round(before.x));
 });
+
+// QA: C must connect from the node with keyboard focus, even when another node is selected.
+test("C on a focused node connects from it, not from the selected one", async ({ page }) => {
+  await openLab(page);
+  await addByPalette(page, "Users");
+  await addByPalette(page, "Web server"); // the newest node is the selected one
+  await expect(page.locator('[data-testid="node-web-server-1"][data-selected]')).toHaveCount(1);
+  await focusNode(page, "client-1");
+  await page.keyboard.press("c");
+  await expect(page.getByRole("dialog", { name: "Connect Users 1 to…" })).toBeVisible();
+});
+
