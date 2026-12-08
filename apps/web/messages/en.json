@@ -954,5 +954,11 @@
         "text": "Press Run simulation. In a few seconds you will see how the system copes."
       }
     }
+  },
+  "notFound": {
+    "title": "This page does not exist",
+    "body": "The address may have changed or been mistyped. You can go back to the Lab or to Learn.",
+    "lab": "Open the Lab",
+    "learn": "Go to Learn"
   }
 }

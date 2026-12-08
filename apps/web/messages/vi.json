@@ -954,5 +954,11 @@
         "text": "Bấm Chạy mô phỏng. Sau vài giây bạn sẽ thấy hệ thống chịu tải ra sao."
       }
     }
+  },
+  "notFound": {
+    "title": "Không có trang này",
+    "body": "Đường dẫn có thể đã đổi hoặc bị gõ nhầm. Bạn có thể quay lại Lab hoặc phần Học.",
+    "lab": "Mở Lab",
+    "learn": "Đến phần Học"
   }
 }
