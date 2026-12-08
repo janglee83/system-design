@@ -967,5 +967,15 @@
     "body": "Đường dẫn có thể đã đổi hoặc bị gõ nhầm. Bạn có thể quay lại Lab hoặc phần Học.",
     "lab": "Mở Lab",
     "learn": "Đến phần Học"
+  },
+  "goals": {
+    "label": "Mục tiêu",
+    "mode": "Chế độ {mode}"
+  },
+  "challengeMode": {
+    "standard": "Chuẩn",
+    "tight-budget": "Ngân sách chặt",
+    "chaos": "Có sự cố",
+    "peak": "Giờ cao điểm"
   }
 }

@@ -53,6 +53,7 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   // Following a request (its trace card) also takes the top of the canvas.
   const following = useTrace((x) => x.trace !== null);
   const open = !!run && status !== "running" && closed !== run.id && !playing && !following;
+  useEffect(() => ui.getState().set({ verdictOpen: open }), [open, ui]);
   useEffect(() => {
     if (!open) return;
     const id = requestAnimationFrame(() => void flow.fitView({ duration: 200, maxZoom: 1, padding: { top: "96px", left: "48px", right: "48px", bottom: "48px" } }));

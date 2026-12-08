@@ -17,6 +17,8 @@ export interface UiState {
   draftChecked: boolean;
   /** "Hỏng ở đâu?" was used (the checklist's last task). */
   whyUsed: boolean;
+  /** The verdict strip is on screen (the goals strip steps aside). */
+  verdictOpen: boolean;
   /** The engine error card was put aside to edit the design while the engine is down. */
   errorDismissed: boolean;
   /** Incremented to ask the inspector to focus its first control (Enter on a node). */
@@ -38,6 +40,7 @@ export function createUiStore() {
     minimapChoice: null,
     errorDismissed: false,
     whyUsed: false,
+    verdictOpen: false,
     set: (patch) => set(patch),
     focusInspector: () => set({ inspectorFocusTick: get().inspectorFocusTick + 1 }),
   }));

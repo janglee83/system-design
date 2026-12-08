@@ -63,6 +63,7 @@ import { LabStoresProvider, useDesign, useDesignApi, useDocApi, usePlaybackApi, 
 import { useLiveValidation } from "./use-live-validation";
 import { useLabShortcuts } from "./use-shortcuts";
 import { useMetas } from "./use-metas";
+import { GoalsStrip } from "./run/GoalsStrip";
 
 export function LabApp({
   planned = [],
@@ -247,6 +248,7 @@ function RunFeedback() {
       <LiveChip />
       <TraceCard />
       <Verdict onRunAgain={run} />
+      <GoalsStrip />
     </>
   );
 }

@@ -967,5 +967,15 @@
     "body": "The address may have changed or been mistyped. You can go back to the Lab or to Learn.",
     "lab": "Open the Lab",
     "learn": "Go to Learn"
+  },
+  "goals": {
+    "label": "Goals",
+    "mode": "{mode} mode"
+  },
+  "challengeMode": {
+    "standard": "Standard",
+    "tight-budget": "Tight budget",
+    "chaos": "With faults",
+    "peak": "Peak hour"
   }
 }
