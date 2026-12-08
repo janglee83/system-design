@@ -89,5 +89,38 @@ describe("useAutosave", () => {
     });
     expect(setKv).toHaveBeenCalledTimes(1);
   });
+
+  it("writes a pending draft at once when the page is hidden or left (QA: an edit just before a reload was lost)", () => {
+    vi.useFakeTimers();
+    render(
+      <LabStoresProvider initial={emptyDesign()}>
+        <Auto />
+      </LabStoresProvider>,
+    );
+    act(() => {
+      api.getState().apply((d) => ({ ...d, seed: 7 }));
+    });
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    expect(setKv).toHaveBeenCalledOnce();
+    expect((setKv.mock.calls[0]![1] as { design: { seed: number } }).design.seed).toBe(7);
+
+    act(() => {
+      api.getState().apply((d) => ({ ...d, seed: 8 }));
+    });
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    hidden.mockRestore();
+    expect(setKv).toHaveBeenCalledTimes(2);
+    expect((setKv.mock.calls[1]![1] as { design: { seed: number } }).design.seed).toBe(8);
+    // Nothing pending: the timer does not write again.
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(setKv).toHaveBeenCalledTimes(2);
+  });
 });
 

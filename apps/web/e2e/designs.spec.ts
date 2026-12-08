@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
-import { buildFourTier, openLab, paletteItem } from "./helpers";
+import { addAt, buildFourTier, openLab, paletteItem } from "./helpers";
 
 // Linux Chromium in the container: Mod is Control.
 const mod = process.platform === "darwin" ? "Meta" : "Control";
@@ -73,4 +73,13 @@ test("export a design and import it again; a broken file lists its problems", as
   await page.getByRole("menuitem", { name: "Import…" }).click();
   await (await chooser2).setFiles(broken);
   await expect(page.getByRole("dialog", { name: "This file cannot be opened" })).toContainText("nodes.0.replicas: has the wrong type");
+});
+
+// QA: an edit made less than a second before a reload was lost (the autosave timer had not fired).
+test("an edit made right before a reload survives it", async ({ page }) => {
+  await openLab(page);
+  await addAt(page, "Users", 300, 200);
+  await page.reload(); // well within the 1 s autosave delay
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await expect(page.getByTestId("node-client-1")).toBeVisible();
 });

@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { emptyDesign } from "../model/design";
-import { loadDraft } from "./use-autosave";
+import { loadDraft, PENDING_DRAFT_KEY } from "./use-autosave";
 import { deleteDesign, deletePreset, getDesign, getKv, listDesigns, listPresets, openLabDb, putDesign, putPreset, setKv } from "./db";
 
 describe("lab database", () => {
@@ -72,6 +73,19 @@ describe("stored records are validated when read (review)", () => {
     expect(await loadDraft()).toBeUndefined();
     await setKv("draft", { design: emptyDesign("Ok"), savedId: null, at: 2 });
     expect((await loadDraft())?.design.name).toBe("Ok");
+  });
+});
+
+describe("the draft kept while the page went away (QA)", () => {
+  it("wins when it is newer and valid; a damaged one is ignored", async () => {
+    await setKv("draft", { design: emptyDesign("Stored"), savedId: null, at: 100 });
+    window.localStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify({ design: emptyDesign("Pending"), savedId: null, at: 200 }));
+    expect((await loadDraft())?.design.name).toBe("Pending");
+    window.localStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify({ design: emptyDesign("Old"), savedId: null, at: 50 }));
+    expect((await loadDraft())?.design.name).toBe("Stored");
+    window.localStorage.setItem(PENDING_DRAFT_KEY, "{not json");
+    expect((await loadDraft())?.design.name).toBe("Stored");
+    window.localStorage.removeItem(PENDING_DRAFT_KEY);
   });
 });
 
