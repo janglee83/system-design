@@ -185,3 +185,25 @@ test("c-l0-first-launch with a web-server outage at 3 s: 'Hỏng ở đâu?' nam
   await expect(page.getByTestId("why-cause")).toHaveText("Máy chủ web 1 ngừng chạy từ giây 3,0.");
   await expect(page.getByTestId("node-web-server-1")).toHaveAttribute("data-selected", /.*/);
 });
+
+// QA: the callout scaled with the zoom (about 9 px text at 62%). It stays 280 px wide on screen.
+test("the 'Hỏng ở đâu?' callout keeps its size at any zoom", async ({ page }) => {
+  await page.goto("/vi/lab?challenge=c-l0-first-launch");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await addAt(page, "Máy chủ web", 150, 470);
+  await addAt(page, "PostgreSQL", 600, 470);
+  await connectByDrag(page, "users", "web-server-1");
+  await connectByDrag(page, "web-server-1", "postgres-1");
+  await page.keyboard.press("Escape");
+  await page.getByRole("complementary", { name: "Thuộc tính" }).getByRole("button", { name: "Thêm sự cố" }).click();
+  await runVi(page);
+  await page.getByTestId("verdict").getByRole("button", { name: "Hỏng ở đâu?" }).click();
+  const callout = page.getByTestId("why-callout");
+  await expect(callout).toBeVisible();
+  const zoomOut = page.getByRole("toolbar", { name: "Điều khiển khung vẽ" }).getByRole("button", { name: "Thu nhỏ", exact: true });
+  for (let i = 0; i < 3; i++) await zoomOut.click();
+  await page.waitForTimeout(400);
+  const zoom = await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector(".react-flow__viewport")!).transform).a);
+  expect(zoom).toBeLessThan(0.8);
+  expect(Math.abs((await callout.boundingBox())!.width - 280)).toBeLessThan(3);
+});

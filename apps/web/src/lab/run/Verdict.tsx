@@ -1,6 +1,6 @@
 "use client";
 import type { Metrics } from "@sd/sim";
-import { useReactFlow, ViewportPortal } from "@xyflow/react";
+import { useReactFlow, useStore, ViewportPortal } from "@xyflow/react";
 import { Check, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
@@ -173,6 +173,7 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
 /** Under the failing node: "Đây là chỗ gãy" and one sentence from the goal and the node's numbers. */
 function WhyCallout({ view, cause }: { view: Extract<ReturnType<typeof verdictView>, { kind: "graded" }>; cause: FailureCause }) {
   const nodeId = cause.nodeId;
+  const zoom = useStore((s) => s.transform[2]);
   const t = useTranslations();
   const locale = useLocale();
   const metas = useMetas();
@@ -200,7 +201,11 @@ function WhyCallout({ view, cause }: { view: Extract<ReturnType<typeof verdictVi
         role="note"
         data-testid="why-callout"
         className="nodrag nopan absolute w-[280px] rounded-md bg-text p-3 text-body text-bg shadow-3"
-        style={{ transform: `translate(-50%, 0) translate(${node.position.x + NODE_SIZE.width / 2}px, ${node.position.y + NODE_SIZE.height + 14}px)` }}
+        // Counter-scaled like the edge popover, so it reads the same at any zoom (QA).
+        style={{
+          transform: `translate(${node.position.x + NODE_SIZE.width / 2}px, ${node.position.y + NODE_SIZE.height + 14}px) translate(-50%, 0) scale(${1 / zoom})`,
+          transformOrigin: "top center",
+        }}
       >
         <span aria-hidden className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-text" />
         <p className="font-semibold">{t("verdict.calloutTitle")}</p>
