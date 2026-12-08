@@ -9,6 +9,8 @@ import { useMetas } from "@/lab/use-metas";
 import { CommandPalette } from "./CommandPalette";
 import { CommandRegistryProvider, usePaletteOpen, useRegisteredCommands } from "./command-registry";
 import type { SearchItem } from "./search";
+import { useOnboarding } from "./onboarding-store";
+import { ShortcutsSheet, useShortcutsSheet } from "./ShortcutsSheet";
 import { TopBarSlotsProvider } from "./top-bar-slot";
 
 /** The command palette for every shell page: content and components here, page commands registered by the page. */
@@ -17,6 +19,7 @@ export function ShellClient({ index, children }: { index: ContentIndex; children
     <CommandRegistryProvider>
       <TopBarSlotsProvider>{children}</TopBarSlotsProvider>
       <Palette index={index} />
+      <ShortcutsSheet />
     </CommandRegistryProvider>
   );
 }
@@ -43,6 +46,16 @@ function Palette({ index }: { index: ContentIndex }) {
 
   const items = useMemo(() => {
     const base: SearchItem[] = [
+      { id: "cmd-shortcuts", group: "command", title: both("palette2.cmd.shortcuts"), run: () => useShortcutsSheet.getState().setOpen(true) },
+      {
+        id: "cmd-tour",
+        group: "command",
+        title: both("palette2.cmd.tour"),
+        run: () => {
+          useOnboarding.getState().reopen();
+          router.push("/lab");
+        },
+      },
       // Outside the Lab a component opens an empty Lab; the Lab registers items that add it.
       ...[...metas.values()].map((m) => ({
         id: `cmp-${m.kind}`,

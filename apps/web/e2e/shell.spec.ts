@@ -181,3 +181,36 @@ test("after starting from a template, a reload keeps the user's edits", async ({
   await expect(page).toHaveURL(/\/vi\/lab$/);
   await expect(page.getByRole("complementary", { name: "Thuộc tính" })).not.toContainText("Chưa có sự cố nào");
 });
+
+// QA: the empty Lab promised "? để xem phím tắt" and nothing opened.
+test("the shortcut sheet opens with ?, from Help and from ⌘K; ⌘K can also replay the tour", async ({ page }) => {
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.goto("/vi/lab");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  const sheet = page.getByRole("dialog", { name: "Phím tắt" });
+
+  await page.locator("body").press("Shift+?");
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("row", { name: /Chạy mô phỏng/ })).toBeVisible();
+  await expect(sheet.getByRole("row", { name: /Nối thành phần đang chọn/ })).toContainText("C");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Trợ giúp" }).click();
+  await page.getByRole("menuitem", { name: "Phím tắt" }).click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type("Xem phím tắt");
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // The tour: the checklist is hidden in this profile; the command brings it back.
+  await expect(page.getByTestId("onboarding")).toHaveCount(0);
+  await page.keyboard.press(`${mod}+k`);
+  await page.keyboard.type("Xem lại hướng dẫn");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("onboarding")).toBeVisible();
+});

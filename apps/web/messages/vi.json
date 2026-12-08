@@ -103,7 +103,8 @@
   },
   "help": {
     "label": "Trợ giúp",
-    "about": "Giới thiệu"
+    "about": "Giới thiệu",
+    "shortcuts": "Phím tắt"
   },
   "about": {
     "title": "Về System Design Lab",
@@ -766,7 +767,9 @@
       "import": "Nhập tệp thiết kế",
       "newEmpty": "Thiết kế trống mới",
       "newWebDb": "Thiết kế mới: người dùng → máy chủ web → cơ sở dữ liệu",
-      "minimap": "Bật/tắt bản đồ thu nhỏ"
+      "minimap": "Bật/tắt bản đồ thu nhỏ",
+      "shortcuts": "Xem phím tắt",
+      "tour": "Xem lại hướng dẫn"
     }
   },
   "designTitle": {
@@ -977,5 +980,43 @@
     "tight-budget": "Ngân sách chặt",
     "chaos": "Có sự cố",
     "peak": "Giờ cao điểm"
+  },
+  "shortcutSheet": {
+    "title": "Phím tắt",
+    "description": "Các phím dùng trong Lab. Phím chữ và phím xoá chỉ có tác dụng khi khung vẽ đang được chọn.",
+    "group": {
+      "run": "Chạy",
+      "edit": "Chỉnh sửa",
+      "view": "Xem",
+      "general": "Chung"
+    },
+    "action": {
+      "run": "Chạy mô phỏng",
+      "playPause": "Phát hoặc dừng phát lại",
+      "prevHop": "Bước trước của yêu cầu đang theo",
+      "nextHop": "Bước sau của yêu cầu đang theo",
+      "undo": "Hoàn tác",
+      "redo": "Làm lại",
+      "delete": "Xoá phần đang chọn",
+      "duplicate": "Nhân đôi",
+      "copy": "Sao chép",
+      "paste": "Dán",
+      "selectAll": "Chọn tất cả",
+      "connect": "Nối thành phần đang chọn tới…",
+      "inspect": "Mở thuộc tính của thành phần",
+      "group": "Gom nhóm",
+      "ungroup": "Bỏ nhóm",
+      "layout": "Tự sắp xếp sơ đồ",
+      "fitView": "Vừa khung",
+      "zoomIn": "Phóng to",
+      "zoomOut": "Thu nhỏ",
+      "toggleSnap": "Bật hoặc tắt bám lưới",
+      "toggleMinimap": "Hiện hoặc ẩn bản đồ thu nhỏ",
+      "palette": "Mở bảng lệnh",
+      "save": "Lưu thiết kế",
+      "open": "Mở thiết kế đã lưu",
+      "shortcuts": "Xem phím tắt",
+      "escape": "Dừng chạy hoặc bỏ chọn"
+    }
   }
 }

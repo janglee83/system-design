@@ -103,7 +103,8 @@
   },
   "help": {
     "label": "Help",
-    "about": "About this lab"
+    "about": "About this lab",
+    "shortcuts": "Keyboard shortcuts"
   },
   "about": {
     "title": "About System Design Lab",
@@ -766,7 +767,9 @@
       "import": "Import a design file",
       "newEmpty": "New empty design",
       "newWebDb": "New design: users → web server → database",
-      "minimap": "Toggle the minimap"
+      "minimap": "Toggle the minimap",
+      "shortcuts": "Show shortcuts",
+      "tour": "Replay the tour"
     }
   },
   "designTitle": {
@@ -977,5 +980,43 @@
     "tight-budget": "Tight budget",
     "chaos": "With faults",
     "peak": "Peak hour"
+  },
+  "shortcutSheet": {
+    "title": "Keyboard shortcuts",
+    "description": "Keys you can use in the Lab. Letter keys and Delete work while the canvas has focus.",
+    "group": {
+      "run": "Run",
+      "edit": "Edit",
+      "view": "View",
+      "general": "General"
+    },
+    "action": {
+      "run": "Run the simulation",
+      "playPause": "Play or pause playback",
+      "prevHop": "Previous step of the followed request",
+      "nextHop": "Next step of the followed request",
+      "undo": "Undo",
+      "redo": "Redo",
+      "delete": "Delete the selection",
+      "duplicate": "Duplicate",
+      "copy": "Copy",
+      "paste": "Paste",
+      "selectAll": "Select all",
+      "connect": "Connect the selected component to…",
+      "inspect": "Open the component's properties",
+      "group": "Group",
+      "ungroup": "Ungroup",
+      "layout": "Tidy the layout",
+      "fitView": "Fit to view",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "toggleSnap": "Snap to grid on or off",
+      "toggleMinimap": "Show or hide the minimap",
+      "palette": "Open the command palette",
+      "save": "Save the design",
+      "open": "Open a saved design",
+      "shortcuts": "Show shortcuts",
+      "escape": "Stop a run or clear the selection"
+    }
   }
 }

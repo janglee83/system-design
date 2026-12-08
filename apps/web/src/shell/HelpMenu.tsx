@@ -8,13 +8,14 @@ import { useMediaQuery } from "@/ui/use-media-query";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { AboutDialog } from "./AboutDialog";
 import { useOnboarding } from "./onboarding-store";
+import { useShortcutsSheet } from "./ShortcutsSheet";
 import { LanguageItems } from "./LanguageSwitch";
 import { MENU_CONTENT_CLASS, MENU_ITEM_CLASS, MENU_LABEL_CLASS } from "./menu-styles";
 
 /** The width at or below which the language button folds into this menu (design-system §2.1). */
 export const NARROW_TOP_BAR = "(max-width: 1400px)";
 
-/** The help menu in the top bar. `extraItems` (DropdownMenu items) come first; Task 33 adds the shortcut sheet. */
+/** The help menu in the top bar. `extraItems` (DropdownMenu items) come first. */
 export function HelpMenu({ extraItems }: { extraItems?: React.ReactNode }) {
   const t = useTranslations();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -33,6 +34,9 @@ export function HelpMenu({ extraItems }: { extraItems?: React.ReactNode }) {
           <DM.Content align="end" sideOffset={6} className={MENU_CONTENT_CLASS}>
             {extraItems}
             {extraItems ? <DM.Separator className="my-1 h-px bg-border" /> : null}
+            <DM.Item className={MENU_ITEM_CLASS} onSelect={() => useShortcutsSheet.getState().setOpen(true)}>
+              {t("help.shortcuts")}
+            </DM.Item>
             <DM.Item
               className={MENU_ITEM_CLASS}
               onSelect={() => {
