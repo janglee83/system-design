@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { ALL_FAULT_KINDS, ARRIVALS, EDGE_KINDS, PROFILES } from "@/i18n/engine-codes";
 import { DESIGN_FORMAT_VERSION, type Design } from "./design";
 

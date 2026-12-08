@@ -69,6 +69,22 @@ const config = [
     rules: {
       "no-restricted-imports": [
         "error",
+        {
+          paths: [
+            { name: "@sd/sim/node", message: "Tests only. Runtime code uses @sd/sim/web inside the engine worker." },
+            // zod must be configured jitless before any schema is built (CSP, QA).
+            { name: "zod", message: "Import z from @/lib/zod (jitless, so the CSP sees no eval probe)." },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The one place that imports zod directly.
+    files: ["src/lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
         { paths: [{ name: "@sd/sim/node", message: "Tests only. Runtime code uses @sd/sim/web inside the engine worker." }] },
       ],
     },

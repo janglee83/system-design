@@ -1,5 +1,5 @@
 import type { Workload } from "@sd/sim";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { ARRIVALS, PROFILES } from "@/i18n/engine-codes";
 import type { Design } from "./design";
 
