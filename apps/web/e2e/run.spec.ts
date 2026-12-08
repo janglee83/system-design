@@ -167,3 +167,21 @@ test("where it broke shows the failing node and its neighbours inside the canvas
   };
   await expect.poll(outside).toEqual([]);
 });
+
+// QA: with the web server down from 3 s, the callout blamed PostgreSQL (98% busy). It must name the outage.
+test("c-l0-first-launch with a web-server outage at 3 s: 'Hỏng ở đâu?' names the web server going down", async ({ page }) => {
+  await page.goto("/vi/lab?challenge=c-l0-first-launch");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await addAt(page, "Máy chủ web", 150, 470);
+  await addAt(page, "PostgreSQL", 600, 470);
+  await connectByDrag(page, "users", "web-server-1");
+  await connectByDrag(page, "web-server-1", "postgres-1");
+  await page.keyboard.press("Escape");
+  await page.getByRole("complementary", { name: "Thuộc tính" }).getByRole("button", { name: "Thêm sự cố" }).click(); // instance-down at 3.0 s
+  await runVi(page);
+  const verdict = page.getByTestId("verdict");
+  await expect(verdict).toContainText("Chưa đạt");
+  await verdict.getByRole("button", { name: "Hỏng ở đâu?" }).click();
+  await expect(page.getByTestId("why-cause")).toHaveText("Máy chủ web 1 ngừng chạy từ giây 3,0.");
+  await expect(page.getByTestId("node-web-server-1")).toHaveAttribute("data-selected", /.*/);
+});

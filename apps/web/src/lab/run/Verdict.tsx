@@ -16,6 +16,7 @@ import { currentRun } from "../store/run-store";
 import { useDesign, useDesignApi, usePlayback, useRuns, useTrace, useUiApi } from "../store/LabStores";
 import { useMetas } from "../use-metas";
 import { focusViewport } from "./focus-viewport";
+import { failureCause, type FailureCause } from "./failure-cause";
 import { verdictView, type GoalChip } from "./verdict-model";
 
 const HEADLINE: (keyof Metrics)[] = ["p95", "availability", "throughputRps", "costPerMonth"];
@@ -40,7 +41,11 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   const narrow = useMediaQuery("(max-width: 1280px)");
   const [closed, setClosed] = useState<number | null>(null);
   const [why, setWhy] = useState<number | null>(null);
-  const view = useMemo(() => (run ? verdictView({ goals: run.goals, verdict: run.verdict, timeline: run.timeline }) : null), [run]);
+  const view = useMemo(() => {
+    if (!run) return null;
+    const cause = failureCause({ events: run.events, timeline: run.timeline, warnings: run.snapshot.warnings, requestsUnreachable: run.metrics.requestsUnreachable });
+    return verdictView({ goals: run.goals, verdict: run.verdict, cause });
+  }, [run]);
 
   // While the strip is open the design stays clear of it: fit leaving 96 px at the top (§7.3).
   // While playback plays, the live chip takes the top of the canvas.
@@ -81,8 +86,8 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   const hiddenMet = graded && narrow ? view.chips.filter((c) => c.passed).length : 0;
 
   const showWhy = () => {
-    if (!graded || !view.failing?.nodeId) return;
-    const id = view.failing.nodeId;
+    if (!graded || !view.failing) return;
+    const id = view.failing.cause.nodeId;
     api.getState().select({ nodes: [id], edges: [], groups: [] });
     ui.getState().set({ whyUsed: true });
     // The node, its direct neighbours and the callout, fitted into the canvas below the strip (§7.3).
@@ -144,7 +149,7 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
           </dl>
         )}
         <div className="flex items-center gap-2">
-          {graded && view.failing?.nodeId ? (
+          {graded && view.failing ? (
             <Button variant="primary" onClick={showWhy}>
               <TriangleAlert size={14} aria-hidden />
               {t("verdict.why")}
@@ -159,13 +164,14 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
           </IconButton>
         </div>
       </section>
-      {graded && view.failing?.nodeId && why === run.id ? <WhyCallout view={view} nodeId={view.failing.nodeId} /> : null}
+      {graded && view.failing && why === run.id ? <WhyCallout view={view} cause={view.failing.cause} /> : null}
     </>
   );
 }
 
 /** Under the failing node: "Đây là chỗ gãy" and one sentence from the goal and the node's numbers. */
-function WhyCallout({ view, nodeId }: { view: Extract<ReturnType<typeof verdictView>, { kind: "graded" }>; nodeId: string }) {
+function WhyCallout({ view, cause }: { view: Extract<ReturnType<typeof verdictView>, { kind: "graded" }>; cause: FailureCause }) {
+  const nodeId = cause.nodeId;
   const t = useTranslations();
   const locale = useLocale();
   const metas = useMetas();
@@ -177,9 +183,16 @@ function WhyCallout({ view, nodeId }: { view: Extract<ReturnType<typeof verdictV
     measured: formatMetric(goal.metric, goal.measured, locale),
     op: goal.op === "<=" ? "≤" : goal.op === ">=" ? "≥" : "=",
     target: formatMetric(goal.metric, goal.value, locale),
-    node: displayLabel(node, metas.get(node.kind) ?? null, t),
-    busy: Math.round(view.failing.peakBusy * 100),
   };
+  const name = displayLabel(node, metas.get(node.kind) ?? null, t);
+  const at = (ms: number) => (ms / 1000).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  // The sentence names the cause the evidence ranked first (QA).
+  const because =
+    cause.kind === "busy"
+      ? t("verdict.cause.busy", { node: name, busy: Math.round(cause.peakBusy * 100) })
+      : cause.kind === "unreachable"
+        ? t("verdict.cause.unreachable", { node: name })
+        : t(`verdict.cause.${cause.kind}`, { node: name, at: at(cause.atMs) });
   return (
     <ViewportPortal>
       <div
@@ -190,7 +203,8 @@ function WhyCallout({ view, nodeId }: { view: Extract<ReturnType<typeof verdictV
       >
         <span aria-hidden className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-text" />
         <p className="font-semibold">{t("verdict.calloutTitle")}</p>
-        <p className="mt-1 text-caption">{t("verdict.callout", values)}</p>
+        <p className="mt-1 text-caption" data-testid="why-cause">{because}</p>
+        <p className="mt-1 text-caption opacity-80">{t("verdict.callout", values)}</p>
       </div>
     </ViewportPortal>
   );

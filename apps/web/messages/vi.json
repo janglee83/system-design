@@ -840,7 +840,7 @@
     "announcePass": "Đạt cả {total} mục tiêu.",
     "announceNeutral": "Lần chạy #{run} xong.",
     "calloutTitle": "Đây là chỗ gãy",
-    "callout": "{goal}: đo được {measured}, cần {op} {target}. {node} bận tới {busy}% lúc cao nhất.",
+    "callout": "{goal}: đo được {measured}, cần {op} {target}.",
     "goalLabel": {
       "p50": "Độ trễ p50",
       "p95": "Độ trễ p95",
@@ -849,7 +849,14 @@
     "live": "Đang mô phỏng {seconds} giây",
     "clock": "giây {now} / {total}",
     "eventsSoFar": "{count, plural, other {# sự kiện}}",
-    "overloadedNow": "{count, plural, other {# quá tải}}"
+    "overloadedNow": "{count, plural, other {# quá tải}}",
+    "cause": {
+      "down": "{node} ngừng chạy từ giây {at}.",
+      "unreachable": "Không có đường nối nào tới {node}, nên yêu cầu không tới được nó.",
+      "rejected": "{node} bắt đầu từ chối yêu cầu từ giây {at}.",
+      "partial": "{node} mất một phần máy từ giây {at}.",
+      "busy": "{node} bận tới {busy}% lúc cao nhất."
+    }
   },
   "boot": {
     "title": "Đang khởi động bộ mô phỏng",

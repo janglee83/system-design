@@ -840,7 +840,7 @@
     "announcePass": "Passed: all {total} goals met.",
     "announceNeutral": "Run #{run} done.",
     "calloutTitle": "This is where it broke",
-    "callout": "{goal}: measured {measured}, needed {op} {target}. {node} peaked at {busy}% busy.",
+    "callout": "{goal}: measured {measured}, needs {op} {target}.",
     "goalLabel": {
       "p50": "p50 latency",
       "p95": "p95 latency",
@@ -849,7 +849,14 @@
     "live": "Simulating {seconds} s",
     "clock": "{now} / {total} s",
     "eventsSoFar": "{count, plural, one {# event} other {# events}}",
-    "overloadedNow": "{count, plural, other {# overloaded}}"
+    "overloadedNow": "{count, plural, other {# overloaded}}",
+    "cause": {
+      "down": "{node} stopped at {at} s.",
+      "unreachable": "Nothing connects to {node}, so requests could not reach it.",
+      "rejected": "{node} started rejecting requests at {at} s.",
+      "partial": "{node} lost some of its machines at {at} s.",
+      "busy": "{node} peaked at {busy}% busy."
+    }
   },
   "boot": {
     "title": "Starting the simulator",
