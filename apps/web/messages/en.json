@@ -859,7 +859,11 @@
       "rejected": "{node} started rejecting requests at {at} s.",
       "partial": "{node} lost some of its machines at {at} s.",
       "busy": "{node} peaked at {busy}% busy."
-    }
+    },
+    "trouble": "Run #{run} had problems",
+    "announceTrouble": "Run #{run} finished with problems.",
+    "calloutFree": "Only {availability} of requests got an answer.",
+    "calloutHealthy": "Nothing broke this time: every request got an answer. This is where the load was heaviest."
   },
   "boot": {
     "title": "Starting the simulator",

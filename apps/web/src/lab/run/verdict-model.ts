@@ -7,7 +7,8 @@ export interface GoalChip extends Goal {
 }
 
 export type VerdictView =
-  | { kind: "neutral" }
+  /** The free Lab: no goals. `trouble` is set when the run went wrong, with what to blame (QA). */
+  | { kind: "neutral"; trouble: FailureCause | null }
   | {
       kind: "graded";
       passed: boolean;
@@ -24,9 +25,14 @@ export function verdictView(input: {
   goals: readonly Goal[];
   verdict: Verdict | null;
   cause: FailureCause | null;
+  metrics: { availability: number; requestsRejected: number; requestsTimedOut: number };
 }): VerdictView {
-  const { goals, verdict, cause } = input;
-  if (goals.length === 0 || !verdict) return { kind: "neutral" };
+  const { goals, verdict, cause, metrics } = input;
+  if (goals.length === 0 || !verdict) {
+    // Without goals, a run went wrong when requests failed or a node went down.
+    const bad = metrics.availability < 0.99 || metrics.requestsRejected > 0 || metrics.requestsTimedOut > 0 || cause?.kind === "down";
+    return { kind: "neutral", trouble: bad ? cause : null };
+  }
   const byId = new Map(verdict.goals.map((g) => [g.id, g]));
   const chips = goals.map((g) => ({ ...g, passed: byId.get(g.id)?.passed ?? false, measured: byId.get(g.id)?.measured ?? null }));
   const met = chips.filter((c) => c.passed).length;

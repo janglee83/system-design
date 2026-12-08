@@ -34,9 +34,15 @@ test("the first-run checklist ticks itself, shows a coach step, and can be hidde
   await bar.getByRole("button", { name: /^Chạy mô phỏng/ }).click();
   await expect(page.getByRole("region", { name: "Làm quen với Lab · 4/5" })).toBeVisible();
 
+  // QA: "Hỏng ở đâu?" is there after every free run, so the last task can be done.
+  const verdict = page.getByTestId("verdict");
+  await verdict.getByRole("button", { name: "Hỏng ở đâu?" }).click();
+  await expect(page.getByTestId("why-cause")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Làm quen với Lab · 5/5" })).toBeVisible();
+
   // Progress survives a reload.
   await page.reload();
-  await expect(page.getByRole("region", { name: "Làm quen với Lab · 4/5" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Làm quen với Lab · 5/5" })).toBeVisible();
 
   // Ẩn hides it; the Help menu brings it back.
   await page.getByTestId("onboarding").getByRole("button", { name: "Ẩn" }).click();

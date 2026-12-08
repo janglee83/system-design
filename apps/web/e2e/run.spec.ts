@@ -207,3 +207,18 @@ test("the 'Hỏng ở đâu?' callout keeps its size at any zoom", async ({ page
   expect(zoom).toBeLessThan(0.8);
   expect(Math.abs((await callout.boundingBox())!.width - 280)).toBeLessThan(3);
 });
+
+// QA: a free-Lab run at very low availability still showed "xong ✓" and no "Hỏng ở đâu?".
+test("a free-Lab run that goes wrong is a warning and offers 'Hỏng ở đâu?'", async ({ page }) => {
+  await page.goto("/vi/lab?template=webDb");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await page.getByRole("complementary", { name: "Thuộc tính" }).getByRole("button", { name: "Thêm sự cố" }).click(); // the web server down at 3 s
+  await runVi(page);
+  const verdict = page.getByTestId("verdict");
+  await expect(verdict).toHaveAttribute("data-outcome", "busy");
+  await expect(verdict).toContainText("có vấn đề");
+  await expect(verdict).not.toContainText("xong");
+  await verdict.getByRole("button", { name: "Hỏng ở đâu?" }).click();
+  await expect(page.getByTestId("why-cause")).toHaveText("Máy chủ web 1 ngừng chạy từ giây 3,0.");
+});
+

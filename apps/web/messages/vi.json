@@ -859,7 +859,11 @@
       "rejected": "{node} bắt đầu từ chối yêu cầu từ giây {at}.",
       "partial": "{node} mất một phần máy từ giây {at}.",
       "busy": "{node} bận tới {busy}% lúc cao nhất."
-    }
+    },
+    "trouble": "Lần chạy #{run} có vấn đề",
+    "announceTrouble": "Lần chạy #{run} xong, có vấn đề.",
+    "calloutFree": "Chỉ {availability} yêu cầu được trả lời.",
+    "calloutHealthy": "Lần này không có chỗ nào gãy: mọi yêu cầu đều được trả lời. Đây là nơi chịu tải nặng nhất."
   },
   "boot": {
     "title": "Đang khởi động bộ mô phỏng",

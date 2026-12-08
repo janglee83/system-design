@@ -41,10 +41,10 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   const narrow = useMediaQuery("(max-width: 1280px)");
   const [closed, setClosed] = useState<number | null>(null);
   const [why, setWhy] = useState<number | null>(null);
-  const view = useMemo(() => {
-    if (!run) return null;
-    const cause = failureCause({ events: run.events, timeline: run.timeline, warnings: run.snapshot.warnings, requestsUnreachable: run.metrics.requestsUnreachable });
-    return verdictView({ goals: run.goals, verdict: run.verdict, cause });
+  const [view, ranked] = useMemo(() => {
+    if (!run) return [null, null] as const;
+    const c = failureCause({ events: run.events, timeline: run.timeline, warnings: run.snapshot.warnings, requestsUnreachable: run.metrics.requestsUnreachable });
+    return [verdictView({ goals: run.goals, verdict: run.verdict, cause: c, metrics: run.metrics }), c] as const;
   }, [run]);
 
   // While the strip is open the design stays clear of it: fit leaving 96 px at the top (§7.3).
@@ -63,13 +63,20 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   // Announce each new result once.
   useEffect(() => {
     if (!run || !view) return;
-    if (view.kind === "neutral") announce(t("verdict.announceNeutral", { run: run.id }));
+    if (view.kind === "neutral") announce(t(view.trouble ? "verdict.announceTrouble" : "verdict.announceNeutral", { run: run.id }));
     else announce(view.passed ? t("verdict.announcePass", { total: view.total }) : t("verdict.announceFail", { met: view.met, total: view.total }));
   }, [run, view, t]);
 
   if (!run || !view || !open) return null;
   const graded = view.kind === "graded";
-  const tone = !graded ? "neutral" : view.passed ? "ok" : "over";
+  // A free run that went wrong is a warning, not a green tick (QA).
+  const tone = !graded ? (view.trouble ? "busy" : "neutral") : view.passed ? "ok" : "over";
+  // In the free Lab "Hỏng ở đâu?" is always there: the cause when the run went wrong, else the
+  // busiest node, so the checklist's last task can always be done (QA).
+  const cause = graded ? (view.failing?.cause ?? null) : (view.trouble ?? ranked);
+  const title = graded
+    ? t(view.passed ? "verdict.pass" : "verdict.fail", { met: view.met, total: view.total })
+    : t(view.trouble ? "verdict.trouble" : "verdict.neutral", { run: run.id });
   const chip = (c: GoalChip) => (
     <li
       key={c.id}
@@ -87,8 +94,8 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
   const hiddenMet = graded && narrow ? view.chips.filter((c) => c.passed).length : 0;
 
   const showWhy = () => {
-    if (!graded || !view.failing) return;
-    const id = view.failing.cause.nodeId;
+    if (!cause) return;
+    const id = cause.nodeId;
     api.getState().select({ nodes: [id], edges: [], groups: [] });
     ui.getState().set({ whyUsed: true });
     // The node, its direct neighbours and the callout, fitted into the canvas below the strip (§7.3).
@@ -119,19 +126,27 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
       <section
         data-testid="verdict"
         data-outcome={tone}
-        aria-label={graded ? (view.passed ? t("verdict.pass", { met: view.met, total: view.total }) : t("verdict.fail", { met: view.met, total: view.total })) : t("verdict.neutral", { run: run.id })}
+        aria-label={title}
         className="pointer-events-auto absolute inset-x-4 top-4 z-10 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 rounded-lg border bg-surface px-4 py-3 shadow-2"
         style={{ borderColor: tone === "neutral" ? "var(--sd-border)" : `color-mix(in srgb, var(--sd-${tone}) 40%, transparent)` }}
       >
         <div className="flex items-center gap-2.5">
           <span
             aria-hidden
-            className={cn("grid size-8 place-items-center rounded-full", tone === "ok" ? "bg-ok-soft text-ok" : tone === "over" ? "bg-over-soft text-over" : "bg-surface-2 text-text-2")}
+            className={cn(
+              "grid size-8 place-items-center rounded-full",
+              tone === "ok" ? "bg-ok-soft text-ok" : tone === "over" ? "bg-over-soft text-over" : tone === "busy" ? "bg-busy-soft text-busy" : "bg-surface-2 text-text-2",
+            )}
           >
-            {tone === "over" ? <X size={16} /> : <Check size={16} />}
+            {tone === "over" ? <X size={16} /> : tone === "busy" ? <TriangleAlert size={16} /> : <Check size={16} />}
           </span>
-          <p className={cn("text-[18px] leading-6 font-bold whitespace-nowrap", tone === "ok" ? "text-ok" : tone === "over" ? "text-over" : "text-text")}>
-            {graded ? (view.passed ? t("verdict.pass", { met: view.met, total: view.total }) : t("verdict.fail", { met: view.met, total: view.total })) : t("verdict.neutral", { run: run.id })}
+          <p
+            className={cn(
+              "text-[18px] leading-6 font-bold whitespace-nowrap",
+              tone === "ok" ? "text-ok" : tone === "over" ? "text-over" : tone === "busy" ? "text-busy" : "text-text",
+            )}
+          >
+            {title}
           </p>
         </div>
         {graded ? (
@@ -150,7 +165,7 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
           </dl>
         )}
         <div className="flex items-center gap-2">
-          {graded && view.failing ? (
+          {cause ? (
             <Button variant="primary" onClick={showWhy}>
               <TriangleAlert size={14} aria-hidden />
               {t("verdict.why")}
@@ -165,27 +180,32 @@ export function Verdict({ onRunAgain }: { onRunAgain: () => void }) {
           </IconButton>
         </div>
       </section>
-      {graded && view.failing && why === run.id ? <WhyCallout view={view} cause={view.failing.cause} /> : null}
+      {cause && why === run.id ? <WhyCallout view={view} cause={cause} metrics={run.metrics} /> : null}
     </>
   );
 }
 
 /** Under the failing node: "Đây là chỗ gãy" and one sentence from the goal and the node's numbers. */
-function WhyCallout({ view, cause }: { view: Extract<ReturnType<typeof verdictView>, { kind: "graded" }>; cause: FailureCause }) {
+function WhyCallout({ view, cause, metrics }: { view: ReturnType<typeof verdictView>; cause: FailureCause; metrics: Metrics }) {
   const nodeId = cause.nodeId;
   const zoom = useStore((s) => s.transform[2]);
   const t = useTranslations();
   const locale = useLocale();
   const metas = useMetas();
   const node = useDesign((s) => s.design.nodes.find((n) => n.id === nodeId));
-  const goal = view.chips.find((c) => c.id === view.failing?.goalId);
-  if (!node || !goal || !view.failing) return null;
-  const values = {
-    goal: goalLabel(goal.metric, t),
-    measured: formatMetric(goal.metric, goal.measured, locale),
-    op: goal.op === "<=" ? "≤" : goal.op === ">=" ? "≥" : "=",
-    target: formatMetric(goal.metric, goal.value, locale),
-  };
+  const goal = view.kind === "graded" ? view.chips.find((c) => c.id === view.failing?.goalId) : undefined;
+  if (!node) return null;
+  // The failed goal in a challenge; in the free Lab, how many requests got an answer.
+  const detail = goal
+    ? t("verdict.callout", {
+        goal: goalLabel(goal.metric, t),
+        measured: formatMetric(goal.metric, goal.measured, locale),
+        op: goal.op === "<=" ? "≤" : goal.op === ">=" ? "≥" : "=",
+        target: formatMetric(goal.metric, goal.value, locale),
+      })
+    : view.kind === "neutral" && !view.trouble
+      ? t("verdict.calloutHealthy")
+      : t("verdict.calloutFree", { availability: formatMetric("availability", metrics.availability, locale) });
   const name = displayLabel(node, metas.get(node.kind) ?? null, t);
   const at = (ms: number) => (ms / 1000).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   // The sentence names the cause the evidence ranked first (QA).
@@ -210,7 +230,7 @@ function WhyCallout({ view, cause }: { view: Extract<ReturnType<typeof verdictVi
         <span aria-hidden className="absolute -top-1.5 left-1/2 size-3 -translate-x-1/2 rotate-45 bg-text" />
         <p className="font-semibold">{t("verdict.calloutTitle")}</p>
         <p className="mt-1 text-caption" data-testid="why-cause">{because}</p>
-        <p className="mt-1 text-caption opacity-80">{t("verdict.callout", values)}</p>
+        <p className="mt-1 text-caption opacity-80">{detail}</p>
       </div>
     </ViewportPortal>
   );
