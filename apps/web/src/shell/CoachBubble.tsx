@@ -1,16 +1,19 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Category } from "@/lab/canvas/kinds";
+import { PALETTE_SHOW } from "@/lab/palette/Palette";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
 import { placeCoach } from "./coach-place";
 import type { OnboardingTask } from "./onboarding-model";
 
 /** "Chỉ cho tôi" steps: which `[data-tour]` target each task spotlights (design-system §10). */
-export const COACH_STEPS: Partial<Record<OnboardingTask, { n: number; target: string }>> = {
+export const COACH_STEPS: Partial<Record<OnboardingTask, { n: number; target: string; open?: Category }>> = {
   addClient: { n: 1, target: "palette" },
   connectWeb: { n: 2, target: "canvas" },
-  addDatabase: { n: 3, target: "palette" },
+  // The text says "drag PostgreSQL from Dữ liệu": open that group and point at that row (QA).
+  addDatabase: { n: 3, target: "palette-kind-postgres", open: "data" },
   firstRun: { n: 4, target: "run" },
 };
 const ORDER = Object.keys(COACH_STEPS) as OnboardingTask[];
@@ -27,9 +30,18 @@ export function CoachBubble({ task, onClose, onNext }: { task: OnboardingTask; o
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
-    const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
-    setRect(el ? el.getBoundingClientRect() : null);
-  }, [step.target]);
+    if (step.open) window.dispatchEvent(new CustomEvent(PALETTE_SHOW, { detail: { category: step.open } }));
+    // The palette re-renders after the event: look for the target over the next few frames.
+    let frame = 0;
+    let id = 0;
+    const find = () => {
+      const el = document.querySelector<HTMLElement>(`[data-tour="${step.target}"]`);
+      if (el || frame++ > 10) setRect(el ? el.getBoundingClientRect() : null);
+      else id = requestAnimationFrame(find);
+    };
+    find();
+    return () => cancelAnimationFrame(id);
+  }, [step.target, step.open]);
   // Placed once the card has its size, so it always fits inside the window (QA: step 4 was clipped).
   useLayoutEffect(() => {
     const c = card.current;

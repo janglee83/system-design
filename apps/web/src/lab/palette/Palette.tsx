@@ -10,6 +10,8 @@ import { buildCatalog, CATEGORIES, canAdd } from "./palette-model";
 export { DRAG_MIME } from "./PaletteDrawer";
 
 const OPEN_KEY = "sd-palette-open";
+/** Window event that opens a palette category: `new CustomEvent(PALETTE_SHOW, { detail: { category } })`. */
+export const PALETTE_SHOW = "sd:palette-show";
 
 /**
  * The open category, remembered in this browser ("" = closed). Without a remembered choice the
@@ -47,6 +49,17 @@ export function Palette({
   const [open, setOpenState] = useState<Category | null>("entry");
   const [query, setQuery] = useState("");
   useEffect(() => setOpenState(readOpen()), []);
+  // A coach step can open a category to point at one of its rows (`sd:palette-show`, QA).
+  useEffect(() => {
+    const show = (e: Event) => {
+      const c = (e as CustomEvent<{ category: Category }>).detail?.category;
+      if (!c) return;
+      setQuery("");
+      setOpenState(c);
+    };
+    window.addEventListener(PALETTE_SHOW, show);
+    return () => window.removeEventListener(PALETTE_SHOW, show);
+  }, []);
   const setOpen = (c: Category | null) => {
     setOpenState(c);
     try {

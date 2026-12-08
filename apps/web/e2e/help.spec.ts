@@ -142,3 +142,24 @@ for (const size of [
     await expect(page.getByRole("dialog", { name: /^Bước/ })).toHaveCount(0);
   });
 }
+
+// QA: step 3 says "drag PostgreSQL from Dữ liệu", so it opens that group and spotlights that row.
+test("coach step 3 opens the Dữ liệu group and spotlights the PostgreSQL row", async ({ page }) => {
+  await page.goto("/vi/lab");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await page.getByRole("button", { name: "Chỉ cho tôi" }).click();
+  await page.getByRole("dialog", { name: "Bước 1/4" }).getByRole("button", { name: "Tiếp" }).click();
+  await page.getByRole("dialog", { name: "Bước 2/4" }).getByRole("button", { name: "Tiếp" }).click();
+  await expect(page.getByRole("dialog", { name: "Bước 3/4" })).toBeVisible();
+  await expect(paletteRail(page).getByRole("tab", { name: /Dữ liệu/ })).toHaveAttribute("aria-selected", "true");
+  const row = page.getByTestId("palette").getByRole("button", { name: /PostgreSQL/ });
+  await expect(row).toBeVisible();
+  const r = (await row.boundingBox())!;
+  const s = (await page.getByTestId("coach-spotlight").boundingBox())!;
+  for (const [a, b] of [
+    [s.x, r.x],
+    [s.y, r.y],
+    [s.width, r.width],
+    [s.height, r.height],
+  ] as const) expect(Math.abs(a - b), JSON.stringify({ s, r })).toBeLessThan(3);
+});

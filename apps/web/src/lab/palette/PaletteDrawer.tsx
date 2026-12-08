@@ -90,6 +90,7 @@ function Row({ item, price, onAdd }: { item: CatalogItem; price: number | null |
       <button
         type="button"
         aria-label={t("palette.add", { name: item.name })}
+        data-tour={`palette-kind-${item.kind}`}
         aria-disabled={!ok || undefined}
         draggable={ok}
         onDragStart={(e) => {
