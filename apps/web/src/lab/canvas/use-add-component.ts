@@ -10,8 +10,9 @@ import { useDesignApi, useRunsApi } from "../store/LabStores";
 import { useMetas } from "../use-metas";
 
 /**
- * After an add, a node that landed outside the visible canvas brings the whole design into view
- * (48 px padding, at most 100 %) so nothing is clipped at the edge (Task 35a).
+ * After a click or ⌘K add, a node placed outside the visible canvas brings the whole design into
+ * view (48 px padding, at most 100 %) so nothing is clipped at the edge (Task 35a). A drop never
+ * re-fits: the node stays under the cursor (QA).
  */
 function ensureInView(flow: ReturnType<typeof useReactFlow>, node: { position: { x: number; y: number } } | undefined) {
   const r = document.querySelector('[data-testid="lab-canvas"]')?.getBoundingClientRect();
@@ -50,7 +51,7 @@ export function useAddComponent() {
       });
       if (id) {
         api.getState().select({ nodes: [id], edges: [], groups: [] });
-        ensureInView(flow, api.getState().design.nodes.find((n) => n.id === id));
+        if (!screen) ensureInView(flow, api.getState().design.nodes.find((n) => n.id === id));
         const node = api.getState().design.nodes.find((n) => n.id === id);
         if (node) announce(t("palette.added", { name: displayLabel(node, meta, t) }));
       }

@@ -331,3 +331,20 @@ test("a component dropped where its hover card was shown still lands on the canv
   await item.dragTo(page.getByTestId("lab-canvas"), { targetPosition: { x: c.x + c.width / 2 - canvas.x, y: c.y + c.height / 2 - canvas.y } });
   await expect(page.getByTestId("node-client-1")).toBeVisible();
 });
+
+// QA: after a drop the view re-fitted, so the node jumped away from the cursor.
+test("a dropped component lands under the cursor, even near the canvas edge", async ({ page }) => {
+  await openLab(page);
+  await addAt(page, "Users", 300, 200);
+  const item = await paletteItem(page, "Web server"); // opens the drawer, which narrows the canvas
+  const canvas = (await page.getByTestId("lab-canvas").boundingBox())!;
+  const drop = { x: canvas.width - 30, y: canvas.height - 30 };
+  await item.dragTo(page.getByTestId("lab-canvas"), { targetPosition: drop });
+  const node = page.getByTestId("node-web-server-1");
+  await expect(node).toBeVisible();
+  await page.waitForTimeout(400); // a re-fit would animate for 200 ms
+  const b = (await node.locator("xpath=ancestor::div[contains(@class,'react-flow__node')][1]").boundingBox())!;
+  const center = { x: b.x + b.width / 2 - canvas.x, y: b.y + b.height / 2 - canvas.y };
+  expect(Math.abs(center.x - drop.x), JSON.stringify({ center, drop })).toBeLessThanOrEqual(16);
+  expect(Math.abs(center.y - drop.y), JSON.stringify({ center, drop })).toBeLessThanOrEqual(16);
+});
