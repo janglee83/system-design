@@ -232,3 +232,16 @@ test("⌘K shows component names in full; descriptions truncate instead", async 
     expect(await t.evaluate((el) => el.scrollWidth <= el.clientWidth), (await t.textContent()) ?? "").toBe(true);
   }
 });
+
+// QA: at 1400 px or less the language switch folds into Help with nothing to say it is there.
+test("when the language switch folds into Help, Help shows a globe and the menu names the language", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/vi/lab");
+  const help = page.getByRole("button", { name: "Trợ giúp" });
+  await expect(help.getByTestId("help-language-hint")).toBeVisible();
+  await help.click();
+  await expect(page.getByRole("menu")).toContainText("Ngôn ngữ: VI");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect(help.getByTestId("help-language-hint")).toHaveCount(0);
+});

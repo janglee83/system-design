@@ -93,7 +93,8 @@
   "language": {
     "label": "Language",
     "vi": "Tiếng Việt",
-    "en": "English"
+    "en": "English",
+    "current": "Language: {code}"
   },
   "theme": {
     "label": "Theme",

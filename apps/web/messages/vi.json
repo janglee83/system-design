@@ -93,7 +93,8 @@
   "language": {
     "label": "Ngôn ngữ",
     "vi": "Tiếng Việt",
-    "en": "English"
+    "en": "English",
+    "current": "Ngôn ngữ: {code}"
   },
   "theme": {
     "label": "Giao diện",

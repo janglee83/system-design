@@ -1,7 +1,7 @@
 "use client";
 import * as DM from "@radix-ui/react-dropdown-menu";
-import { CircleHelp } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { CircleHelp, Globe } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { IconButton } from "@/ui/IconButton";
 import { useMediaQuery } from "@/ui/use-media-query";
@@ -20,14 +20,21 @@ export function HelpMenu({ extraItems }: { extraItems?: React.ReactNode }) {
   const t = useTranslations();
   const [aboutOpen, setAboutOpen] = useState(false);
   const narrow = useMediaQuery(NARROW_TOP_BAR);
+  const locale = useLocale();
   const pathname = usePathname();
   const router = useRouter();
   return (
     <>
       <DM.Root modal={false}>
         <DM.Trigger asChild>
-          <IconButton label={t("help.label")}>
+          <IconButton label={t("help.label")} className="relative">
             <CircleHelp size={16} aria-hidden />
+            {/* The language switch lives in this menu on narrow screens: say so (QA). */}
+            {narrow ? (
+              <span data-testid="help-language-hint" aria-hidden className="absolute right-0.5 bottom-0.5 grid size-3.5 place-items-center rounded-full bg-surface text-text-2">
+                <Globe size={10} />
+              </span>
+            ) : null}
           </IconButton>
         </DM.Trigger>
         <DM.Portal>
@@ -52,7 +59,7 @@ export function HelpMenu({ extraItems }: { extraItems?: React.ReactNode }) {
             {narrow ? (
               <>
                 <DM.Separator className="my-1 h-px bg-border" />
-                <DM.Label className={MENU_LABEL_CLASS}>{t("language.label")}</DM.Label>
+                <DM.Label className={MENU_LABEL_CLASS}>{t("language.current", { code: locale.toUpperCase() })}</DM.Label>
                 <LanguageItems />
               </>
             ) : null}
