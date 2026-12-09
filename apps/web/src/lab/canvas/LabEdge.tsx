@@ -2,7 +2,7 @@
 import { BaseEdge, EdgeLabelRenderer, useStore, type ConnectionLineComponentProps, type Edge, type EdgeProps } from "@xyflow/react";
 import { ArrowLeftRight, Trash2, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import { EDGE_KINDS } from "@/i18n/engine-codes";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cn";
@@ -17,6 +17,7 @@ import { useMetas } from "../use-metas";
 import { useMediaQuery } from "@/ui/use-media-query";
 import { usePlayback } from "../store/LabStores";
 import { edgeDots } from "./dots";
+import { popoverSide } from "./popover-side";
 import { bezierMidpoint, bezierPath } from "./edge-geometry";
 import type { LabEdgeData } from "./rf-adapter";
 
@@ -121,16 +122,36 @@ function EdgePopover({ id, source, target, x, y }: { id: string; source: string;
     const n = nodes.find((x) => x.id === nid);
     return n ? displayLabel(n, metas.get(n.kind) ?? null, t) : nid;
   };
+  // Below the target tile when the free canvas has room, else above it (QA: clipped by the zoom bar).
+  const ref = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<"below" | "above">("below");
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const tile = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(target)}"]`);
+    const canvas = document.querySelector<HTMLElement>('[data-testid="lab-canvas"]');
+    if (!el || !tile || !canvas) return;
+    const controls = document.querySelector<HTMLElement>('[data-testid="canvas-controls"]');
+    setSide(
+      popoverSide(tile.getBoundingClientRect(), { width: el.offsetWidth, height: el.offsetHeight }, canvas.getBoundingClientRect(), controls?.getBoundingClientRect() ?? null),
+    );
+  }, [x, y, zoom, target]);
+  // The port is 42 px below the tile's top and 106 px above its bottom (flow units).
+  const transform =
+    side === "below"
+      ? `translate(${x}px, ${y + 118 * zoom}px) translate(-50%, 0) scale(${1 / zoom})`
+      : `translate(${x}px, ${y - 42 - 12 / zoom}px) translate(-50%, -100%) scale(${1 / zoom})`;
   return (
     <EdgeLabelRenderer>
       <div
+        ref={ref}
+        data-side={side}
         role="dialog"
         aria-label={t("lab.edgePopover.title")}
         data-testid="edge-popover"
         className="nodrag nopan pointer-events-auto absolute z-10 w-60 rounded-lg border border-border bg-surface p-3 text-body shadow-2"
         // Just below the target tile (its bottom is 106 px under the port), counter-scaled so it
         // stays readable at any zoom (it lives inside the zoomed viewport).
-        style={{ transform: `translate(${x}px, ${y + 118 * zoom}px) translate(-50%, 0) scale(${1 / zoom})`, transformOrigin: "top center" }}
+        style={{ transform, transformOrigin: side === "below" ? "top center" : "bottom center" }}
       >
         <p className="text-caption text-text-3">{t("lab.edgePopover.title")}</p>
         <p className="truncate font-semibold">

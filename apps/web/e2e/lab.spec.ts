@@ -292,3 +292,27 @@ test("an empty Lab offers three starting points, and the three-tier one builds i
   await expect(page.getByTestId("design-counts")).toHaveText("3 thành phần · 2 kết nối");
 });
 
+
+// QA: near the bottom of the canvas the edge popover ran under the zoom bar and out of the canvas.
+test("the edge popover stays inside the free canvas area", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/vi/lab?template=webDb");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  const edges = page.locator(".react-flow__edge");
+  await expect(edges).toHaveCount(2);
+  for (const i of [0, 1]) {
+    const path = (await edges.nth(i).locator("path").first().boundingBox())!;
+    await page.mouse.click(path.x + path.width / 2, path.y + path.height / 2);
+    const popover = page.getByTestId("edge-popover");
+    await expect(popover).toBeVisible();
+    await page.waitForTimeout(250);
+    const p = (await popover.boundingBox())!;
+    const canvas = (await page.getByTestId("lab-canvas").boundingBox())!;
+    const bar = (await page.getByRole("toolbar", { name: "Điều khiển khung vẽ" }).boundingBox())!;
+    const overlapsBar = p.x < bar.x + bar.width && bar.x < p.x + p.width && p.y < bar.y + bar.height && bar.y < p.y + p.height;
+    expect(overlapsBar, JSON.stringify({ p, bar })).toBe(false);
+    expect(p.y).toBeGreaterThanOrEqual(canvas.y);
+    expect(p.y + p.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+    await page.keyboard.press("Escape");
+  }
+});

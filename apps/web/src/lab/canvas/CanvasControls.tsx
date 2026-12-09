@@ -43,6 +43,7 @@ export function CanvasControls() {
     <div
       role="toolbar"
       aria-label={t("controls")}
+      data-testid="canvas-controls"
       className="flex items-center gap-0.5 rounded-md border border-border bg-surface p-[3px] shadow-2"
     >
       <IconButton label={t("zoomOut")} shortcut={combo("zoomOut")} onClick={() => void flow.zoomOut({ duration: 200 })}>
