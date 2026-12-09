@@ -493,7 +493,10 @@
     "delete": "Delete",
     "exportDesign": "Export design",
     "runSettingsTitle": "Run settings",
-    "designSub": "The whole design"
+    "designSub": "The whole design",
+    "invalidNumber": "Not a valid number; kept {value}.",
+    "clampedMin": "Set to {value}, the smallest allowed.",
+    "clampedMax": "Set to {value}, the largest allowed."
   },
   "group": {
     "untitled": "Group",

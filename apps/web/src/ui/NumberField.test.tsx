@@ -58,4 +58,35 @@ describe("NumberField", () => {
     await userEvent.type(input, "2,5{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(2.5);
   });
+
+  it("reverts text that is not a valid number, and says so (QA)", async () => {
+    const onChange = vi.fn();
+    wrap(<NumberField label="vCPUs" value={2} onChange={onChange} min={1} max={16} integer />);
+    const input = screen.getByRole("spinbutton", { name: "vCPUs" });
+    for (const junk of ["abc", "-5"]) {
+      await userEvent.clear(input);
+      await userEvent.type(input, `${junk}{Enter}`);
+      expect(input).toHaveValue("2");
+      expect(screen.getByRole("status")).toHaveTextContent("Not a valid number; kept 2.");
+    }
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("clamps an out-of-range value with a visible hint instead of silently (QA)", async () => {
+    const onChange = vi.fn();
+    wrap(<NumberField label="vCPUs" value={2} onChange={onChange} min={1} max={16} integer />);
+    const input = screen.getByRole("spinbutton", { name: "vCPUs" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "40{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(16);
+    expect(screen.getByRole("status")).toHaveTextContent("Set to 16, the largest allowed.");
+    await userEvent.clear(input);
+    await userEvent.type(input, "0{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(1);
+    expect(screen.getByRole("status")).toHaveTextContent("Set to 1, the smallest allowed.");
+    await userEvent.clear(input);
+    await userEvent.type(input, "5{Enter}");
+    expect(screen.queryByRole("status")).toBeNull(); // a valid value clears the hint
+  });
 });
+

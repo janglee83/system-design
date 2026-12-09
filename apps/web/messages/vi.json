@@ -493,7 +493,10 @@
     "delete": "Xoá",
     "exportDesign": "Xuất thiết kế",
     "runSettingsTitle": "Thiết lập lần chạy",
-    "designSub": "Toàn bộ thiết kế"
+    "designSub": "Toàn bộ thiết kế",
+    "invalidNumber": "Không phải số hợp lệ, giữ nguyên {value}.",
+    "clampedMin": "Đã đặt {value}, mức nhỏ nhất cho phép.",
+    "clampedMax": "Đã đặt {value}, mức lớn nhất cho phép."
   },
   "group": {
     "untitled": "Nhóm",

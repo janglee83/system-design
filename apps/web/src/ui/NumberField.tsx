@@ -24,6 +24,8 @@ export function NumberField({ label, value, onChange, min, max, step, integer, u
   const autoId = useId();
   const inputId = id ?? autoId;
   const [text, setText] = useState(value === undefined ? "" : String(value));
+  // Why the last entry was changed or refused (QA: it used to happen silently).
+  const [hint, setHint] = useState<string | null>(null);
   useEffect(() => setText(value === undefined ? "" : String(value)), [value]);
   const s = step ?? (integer ? 1 : 0.5);
 
@@ -43,17 +45,22 @@ export function NumberField({ label, value, onChange, min, max, step, integer, u
     // comma ("2,5", as written in Vietnamese) is accepted.
     const trimmed = raw.trim();
     const n = /^-?\d{1,3}(,\d{3})+$/.test(trimmed) ? Number.NaN : Number(trimmed.replace(",", "."));
-    if (!Number.isFinite(n)) {
+    // Not a number, or a negative number where nothing below zero is allowed: keep the old value.
+    if (!Number.isFinite(n) || (n < 0 && min !== undefined && min !== null && min >= 0)) {
       setText(value === undefined ? "" : String(value));
+      setHint(t("invalidNumber", { value: value === undefined ? "—" : String(value) }));
       return;
     }
     const v = clamp(n);
+    const rounded = integer ? Math.round(n) : n;
+    setHint(v > rounded ? t("clampedMin", { value: String(v) }) : v < rounded ? t("clampedMax", { value: String(v) }) : null);
     setText(String(v));
     if (v !== value) onChange(v);
   };
   const bump = (dir: 1 | -1) => commit(String((value ?? min ?? 0) + dir * s));
 
   return (
+    <div>
     <div
       className={cn(
         "flex h-8 items-center overflow-hidden rounded-sm border border-border-strong bg-surface",
@@ -91,6 +98,12 @@ export function NumberField({ label, value, onChange, min, max, step, integer, u
       <button type="button" aria-label={t("increase", { label })} disabled={disabled} onClick={() => bump(1)} className="flex h-full w-8 shrink-0 items-center justify-center bg-surface-2 text-text-2 hover:text-text">
         <Plus size={12} aria-hidden />
       </button>
+    </div>
+      {hint ? (
+        <p role="status" className="mt-1 text-caption text-busy">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -79,7 +79,10 @@ describe("WorkloadForm", () => {
     expect(d().seed).toBe(13);
     await set("Random seed", "99999999999");
     expect(d().seed).toBe(4_294_967_295);
+    // A negative seed is refused and the previous one kept (QA: invalid text reverts).
     await set("Random seed", "-5");
+    expect(d().seed).toBe(4_294_967_295);
+    await set("Random seed", "0");
     expect(d().seed).toBe(0);
   });
 });
