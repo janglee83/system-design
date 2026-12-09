@@ -348,3 +348,24 @@ test("a dropped component lands under the cursor, even near the canvas edge", as
   expect(Math.abs(center.x - drop.x), JSON.stringify({ center, drop })).toBeLessThanOrEqual(16);
   expect(Math.abs(center.y - drop.y), JSON.stringify({ center, drop })).toBeLessThanOrEqual(16);
 });
+
+// QA: a selected group had nothing in the inspector; it can be renamed and ungrouped there.
+test("the inspector renames and ungroups a selected group", async ({ page }) => {
+  const mod = process.platform === "darwin" ? "Meta" : "Control";
+  await page.goto("/en/lab?template=webDb");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  await page.getByTestId("node-web-server-1").click();
+  await page.getByTestId("node-postgres-1").click({ modifiers: ["Shift"] });
+  await page.keyboard.press(`${mod}+g`);
+  const frame = page.getByTestId("group-g1");
+  await expect(frame).toBeVisible();
+  const inspector = page.getByRole("complementary", { name: "Inspector" });
+  await expect(inspector).toContainText("2 components");
+  const name = inspector.getByRole("textbox", { name: "Group name" });
+  await name.fill("Core");
+  await name.press("Enter");
+  await expect(frame).toContainText("Core");
+  await inspector.getByRole("button", { name: "Ungroup" }).click();
+  await expect(frame).toHaveCount(0);
+  await expect(page.getByTestId("node-web-server-1")).toBeVisible();
+});

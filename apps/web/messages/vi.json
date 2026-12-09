@@ -501,7 +501,10 @@
   "group": {
     "untitled": "Nhóm",
     "rename": "Đổi tên nhóm",
-    "label": "Tên nhóm"
+    "label": "Tên nhóm",
+    "heading": "Nhóm",
+    "members": "{count} thành phần",
+    "ungroup": "Bỏ nhóm"
   },
   "workload": {
     "traffic": "Lưu lượng",

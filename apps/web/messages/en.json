@@ -501,7 +501,10 @@
   "group": {
     "untitled": "Group",
     "rename": "Rename group",
-    "label": "Group name"
+    "label": "Group name",
+    "heading": "Group",
+    "members": "{count, plural, one {# component} other {# components}}",
+    "ungroup": "Ungroup"
   },
   "workload": {
     "traffic": "Traffic",
