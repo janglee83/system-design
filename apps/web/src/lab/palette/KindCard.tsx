@@ -3,15 +3,19 @@ import * as T from "@radix-ui/react-tooltip";
 import { useTranslations } from "next-intl";
 import { NodeArt } from "../canvas/art/NodeArt";
 import { categoryColor, kindArt } from "../canvas/kinds";
+import { cn } from "@/ui/cn";
+import { usePaletteDrag } from "./use-palette-drag";
 import type { CatalogItem } from "./palette-model";
 
 /**
  * The hover/focus card beside a palette row (design-system §3): 300 ms after hover, at once on
- * focus. Read-only, so a tooltip is the right primitive.
+ * focus. Read-only, so a tooltip is the right primitive. It never takes the pointer and hides while
+ * a component is dragged, so a drop over it reaches the canvas.
  */
 export function KindCard({ item, price, children }: { item: CatalogItem; price: number | null | undefined; children: React.ReactNode }) {
   const t = useTranslations();
   const art = kindArt(item.kind);
+  const dragging = usePaletteDrag();
   const accepts = item.meta ? item.meta.accepts.map((k) => t(`edgeKind.${k}`)).join(", ") : null;
   return (
     <T.Root delayDuration={300}>
@@ -21,7 +25,7 @@ export function KindCard({ item, price, children }: { item: CatalogItem; price: 
           side="right"
           align="start"
           sideOffset={10}
-          className="z-50 w-[300px] rounded-lg border border-border bg-surface p-3 text-body text-text shadow-3"
+          className={cn("pointer-events-none z-50 w-[300px] rounded-lg border border-border bg-surface p-3 text-body text-text shadow-3", dragging && "invisible")}
         >
           <div className="flex items-center gap-3">
             <span

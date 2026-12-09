@@ -316,3 +316,18 @@ test("the edge popover stays inside the free canvas area", async ({ page }) => {
     await page.keyboard.press("Escape");
   }
 });
+
+// A palette row's hover card sat over the canvas and swallowed the drop (seen as a flaky e2e).
+test("a component dropped where its hover card was shown still lands on the canvas", async ({ page }) => {
+  await openLab(page);
+  const item = await paletteItem(page, "Users");
+  await item.hover();
+  const card = page.locator("[data-radix-popper-content-wrapper]").filter({ hasText: "Where requests come from" });
+  await expect(card).toBeVisible();
+  // Read-only, so it never takes the pointer: a drop over it reaches the canvas whatever the timing.
+  expect(await card.locator("> *").first().evaluate((el) => getComputedStyle(el).pointerEvents)).toBe("none");
+  const c = (await card.boundingBox())!;
+  const canvas = (await page.getByTestId("lab-canvas").boundingBox())!;
+  await item.dragTo(page.getByTestId("lab-canvas"), { targetPosition: { x: c.x + c.width / 2 - canvas.x, y: c.y + c.height / 2 - canvas.y } });
+  await expect(page.getByTestId("node-client-1")).toBeVisible();
+});
