@@ -442,7 +442,8 @@
       "unknown-node": "That component no longer exists."
     },
     "hint": "Drop on a component to connect · Esc to cancel · or press C to pick from a list",
-    "drop": "Drop to connect · {kind}"
+    "drop": "Drop to connect · {kind}",
+    "done": "Connected {source} to {target}."
   },
   "problems": {
     "none": "No problems",

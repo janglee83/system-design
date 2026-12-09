@@ -1,7 +1,8 @@
 "use client";
 import type { ComponentMeta } from "@sd/sim";
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { announce } from "@/ui/announce";
 import { cn } from "@/ui/cn";
 import { Dialog } from "@/ui/Dialog";
 import { connectNodes } from "../commands";
@@ -30,6 +31,19 @@ export function ConnectDialog({ metas }: { metas: ReadonlyMap<string, ComponentM
   const options = nodes.filter((n) => n.id !== sourceId);
   const label = (n: LabNode) => displayLabel(n, metas.get(n.kind) ?? null, t);
   const close = useCallback(() => uiApi.getState().set({ connectOpen: false }), [uiApi]);
+  // Closing (Enter on a target, Esc, ×) puts focus back on the source node (QA). Remembered when the
+  // dialog opens: Esc also clears the selection before the dialog finishes closing.
+  const opener = useRef<string | null>(null);
+  useEffect(() => {
+    if (open && sourceId) opener.current = sourceId;
+  }, [open, sourceId]);
+  const focusSource = (e: Event) => {
+    const id = opener.current;
+    const el = id ? document.querySelector<HTMLElement>(`.react-flow__node[data-id="${CSS.escape(id)}"]`) : null;
+    if (!el) return;
+    e.preventDefault();
+    el.focus();
+  };
 
   // The source was deleted or deselected (undo, another tab of the inspector): nothing to connect.
   useEffect(() => {
@@ -45,7 +59,10 @@ export function ConnectDialog({ metas }: { metas: ReadonlyMap<string, ComponentM
     const target = options[i];
     if (!source || !target) return;
     const r = connectNodes(api, metas, source.id, target.id);
-    if (r.ok) close();
+    if (r.ok) {
+      announce(t("connect.done", { source: label(source), target: label(target) }));
+      close();
+    }
     else setError(t(`connect.refused.${r.reason}`, { source: label(source), target: label(target) }));
   };
 
@@ -67,6 +84,7 @@ export function ConnectDialog({ metas }: { metas: ReadonlyMap<string, ComponentM
       }}
       title={t("connect.title", { source: sourceLabel })}
       description={t("connect.description", { source: sourceLabel })}
+      onCloseAutoFocus={focusSource}
     >
       {options.length === 0 ? (
         <p className="text-body text-text-2">{t("connect.none")}</p>

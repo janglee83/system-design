@@ -442,7 +442,8 @@
       "unknown-node": "Thành phần đó không còn nữa."
     },
     "hint": "Thả vào một thành phần để nối · Esc để huỷ · hoặc bấm C để chọn từ danh sách",
-    "drop": "Thả để nối · {kind}"
+    "drop": "Thả để nối · {kind}",
+    "done": "Đã nối {source} tới {target}."
   },
   "problems": {
     "none": "Không có vấn đề",

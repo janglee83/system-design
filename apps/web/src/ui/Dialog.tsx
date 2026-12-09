@@ -12,6 +12,7 @@ export function Dialog({
   footer,
   wide,
   children,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -20,6 +21,8 @@ export function Dialog({
   footer?: React.ReactNode;
   wide?: boolean;
   children?: React.ReactNode;
+  /** Where focus goes when the dialog closes; call `e.preventDefault()` to move it yourself. */
+  onCloseAutoFocus?: (e: Event) => void;
 }) {
   const t = useTranslations("common");
   return (
@@ -27,6 +30,7 @@ export function Dialog({
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-40 bg-scrim" />
         <D.Content
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 max-h-[85dvh] -translate-x-1/2 -translate-y-1/2 overflow-auto",
             "rounded-xl border border-border bg-surface p-6 shadow-3",

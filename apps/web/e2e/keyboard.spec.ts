@@ -67,3 +67,26 @@ test("C on a focused node connects from it, not from the selected one", async ({
   await expect(page.getByRole("dialog", { name: "Connect Users 1 to…" })).toBeVisible();
 });
 
+
+// QA: a keyboard connect gave no feedback and left focus nowhere.
+test("a keyboard connect is announced and focus returns to the source node; Esc does too", async ({ page }) => {
+  await openLab(page);
+  await addByPalette(page, "Users");
+  await addByPalette(page, "Web server");
+  const focusedNode = () => page.evaluate(() => document.activeElement?.closest<HTMLElement>(".react-flow__node")?.dataset.id ?? null);
+
+  await focusNode(page, "client-1");
+  await page.keyboard.press("c");
+  const dialog = page.getByRole("dialog", { name: "Connect Users 1 to…" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(focusedNode).toBe("client-1");
+
+  await page.keyboard.press("c");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Enter"); // the only other node: Web server 1
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("announcer")).toContainText("Connected Users 1 to Web server 1");
+  await expect.poll(focusedNode).toBe("client-1");
+});
