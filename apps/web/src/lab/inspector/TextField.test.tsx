@@ -22,4 +22,13 @@ describe("TextField", () => {
     expect(input).toHaveAttribute("maxLength", String(TEXT_MAX));
     expect(TEXT_MAX).toBe(80);
   });
+
+  it("a long title ends in an ellipsis and shows the full name as a tooltip (QA)", () => {
+    const long = "Hệ thống đặt vé xem phim cho cả nước với nhiều rạp và nhiều suất chiếu";
+    render(<TextField label="Name" value={long} variant="title" onCommit={() => {}} />);
+    const input = screen.getByRole("textbox", { name: "Name" });
+    expect(input).toHaveAttribute("title", long);
+    expect(input.className).toContain("text-ellipsis");
+  });
 });
+

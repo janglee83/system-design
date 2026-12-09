@@ -38,6 +38,8 @@ export function TextField({
       value={text}
       placeholder={placeholder}
       maxLength={TEXT_MAX}
+      // A long title ends in an ellipsis; the full text is its tooltip (QA).
+      title={variant === "title" && value ? value : undefined}
       disabled={disabled}
       onChange={(e) => setText(e.target.value)}
       onBlur={commit}
@@ -47,7 +49,7 @@ export function TextField({
       }}
       className={
         variant === "title"
-          ? "h-7 w-full min-w-0 rounded-xs border border-transparent bg-transparent px-1 text-heading placeholder:text-text hover:border-border focus:border-border-strong disabled:cursor-not-allowed"
+          ? "h-7 w-full min-w-0 rounded-xs border border-transparent bg-transparent px-1 text-heading text-ellipsis placeholder:text-text hover:border-border focus:border-border-strong disabled:cursor-not-allowed"
           : "h-8 w-full min-w-0 rounded-sm border border-border-strong bg-surface px-2 text-body placeholder:text-text-3 disabled:cursor-not-allowed disabled:opacity-50"
       }
     />
