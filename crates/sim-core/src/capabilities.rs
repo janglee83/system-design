@@ -33,8 +33,18 @@ pub const MEASURED_METRICS: [&str; 16] = [
     "requestsUnreachable",
 ];
 
-/// `workload.params` keys the engine reads. None yet; every key is ignored.
-pub const WORKLOAD_PARAMS: [&str; 0] = [];
+/// Metric keys the engine measures when the design uses the feature behind them; `null`
+/// otherwise (plan 1b R4).
+pub const CONDITIONAL_METRICS: &[&str] = &[];
+
+/// `workload.params` keys the engine reads.
+pub const WORKLOAD_PARAMS: &[&str] = &[];
+
+/// Dynamic features (spec 6.3) this build simulates, beside database failover.
+pub const DYNAMIC: &[&str] = &[];
+
+/// Behaviors (spec 6.4) this build simulates.
+pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
 pub const CALIBRATION_FIELDS: [&str; 20] = [
@@ -68,7 +78,8 @@ pub struct Capabilities {
     pub components: Vec<String>,
     /// Fault kinds the engine applies (sorted by enum order).
     pub faults: Vec<FaultKind>,
-    /// Metric keys every run reports (`grade::metric_value` names).
+    /// Metric keys the engine measures (`grade::metric_value` names): every run reports the
+    /// always-measured ones; the conditional ones are `null` when the design lacks the feature.
     pub metrics: Vec<String>,
     /// `workload.params` keys the engine reads.
     pub workload_params: Vec<String>,
@@ -78,6 +89,10 @@ pub struct Capabilities {
     pub config_keys: BTreeMap<String, Vec<String>>,
     /// `config` keys every node accepts as per-node overrides.
     pub node_override_keys: Vec<String>,
+    /// Dynamic features (`autoscaling`, `retries`, ...), sorted.
+    pub dynamic: Vec<String>,
+    /// Behaviors (`id_generator`, ...), sorted.
+    pub behaviors: Vec<String>,
 }
 
 impl Capabilities {
@@ -110,11 +125,13 @@ pub fn capabilities() -> Capabilities {
     Capabilities {
         components: sorted_strings(metas.iter().map(|m| m.kind.as_str())),
         faults,
-        metrics: sorted_strings(MEASURED_METRICS),
-        workload_params: sorted_strings(WORKLOAD_PARAMS),
+        metrics: sorted_strings(MEASURED_METRICS.iter().chain(CONDITIONAL_METRICS).copied()),
+        workload_params: sorted_strings(WORKLOAD_PARAMS.iter().copied()),
         calibration_fields: sorted_strings(CALIBRATION_FIELDS),
         config_keys,
         node_override_keys: sorted_strings(crate::components::NODE_OVERRIDE_KEYS),
+        dynamic: sorted_strings(DYNAMIC.iter().copied()),
+        behaviors: sorted_strings(BEHAVIORS.iter().copied()),
     }
 }
 
@@ -170,6 +187,12 @@ mod tests {
             let measured = metric_value(&r.metrics, key).is_some();
             assert_eq!(measured, MEASURED_METRICS.contains(&key.as_str()), "{key}");
         }
+        // Conditional metrics are real metric keys and listed in capabilities.
+        let caps = capabilities();
+        for key in CONDITIONAL_METRICS {
+            assert!(keys.get(*key).is_some(), "{key} is not a Metrics field");
+            assert!(caps.metrics.iter().any(|m| m == key), "{key}");
+        }
     }
 
     #[test]
@@ -177,7 +200,10 @@ mod tests {
         let c = capabilities();
         assert_eq!(c.components, vec!["client", "lb", "postgres", "web-server"]);
         assert_eq!(c.faults.len(), 4);
-        assert!(c.workload_params.is_empty());
+        assert_eq!(
+            c.workload_params,
+            sorted_strings(WORKLOAD_PARAMS.iter().copied())
+        );
     }
 
     fn sorted(v: &[String]) -> bool {
@@ -217,6 +243,8 @@ mod tests {
             &c.metrics,
             &c.workload_params,
             &c.calibration_fields,
+            &c.dynamic,
+            &c.behaviors,
         ] {
             assert!(sorted(list), "{list:?}");
         }

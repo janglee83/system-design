@@ -43,7 +43,7 @@ export interface Capabilities {
   components: string[];
   /** Fault kinds the engine applies, in enum order. The others only emit `fault.unsupported`. */
   faults: FaultKindT[];
-  /** Metric keys every run reports. The rest of `Metrics` stays null. */
+  /** Metric keys the engine measures; conditional ones are null when the design lacks the feature. */
   metrics: string[];
   /** `workload.params` keys the engine reads. */
   workloadParams: string[];
@@ -53,4 +53,8 @@ export interface Capabilities {
   configKeys: Record<string, string[]>;
   /** Config keys every node accepts as per-node overrides. */
   nodeOverrideKeys: string[];
+  /** Dynamic features (spec 6.3) this build simulates, sorted. */
+  dynamic: string[];
+  /** Behaviors (spec 6.4) this build simulates, sorted. */
+  behaviors: string[];
 }

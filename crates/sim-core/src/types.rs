@@ -287,6 +287,18 @@ pub struct Metrics {
     pub status_flaps: Option<f64>,
     pub stale_online: Option<f64>,
     pub inbox_writes_per_sec: Option<f64>,
+    /// Users whose session was destroyed (plan 1b R19). Null without session state.
+    pub lost_sessions: Option<f64>,
+    /// Requests turned away by a rate limit (R15). Null without a limit.
+    pub requests_throttled: Option<f64>,
+    /// Extra attempts sent by client retries (R13). Null without retries.
+    pub retries_sent: Option<f64>,
+    /// Share of cache lookups answered by a cache (R7). Null without a cache.
+    pub cache_hit_ratio: Option<f64>,
+    /// Share of static requests answered at the CDN edge (R9). Null without a CDN.
+    pub cdn_hit_ratio: Option<f64>,
+    /// Most instances up at once on autoscaled nodes (R16). Null without autoscaling.
+    pub peak_instances: Option<f64>,
 }
 }
 

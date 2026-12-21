@@ -4,4 +4,28 @@ export type Metrics = { p50: number, p95: number, p99: number, availability: num
 /**
  * Client edges that point at something other than a public entry point (lb, gateway, cdn).
  */
-exposedBackends: number, peakBusy: number, peakDbConnections: number, cacheOps: number, requestsTotal: number, requestsOk: number, requestsRejected: number, requestsTimedOut: number, requestsUnreachable: number, duplicateIds: number | null, outOfOrderIds: number | null, lostUpdates: number | null, writeConflicts: number | null, duplicateWrites: number | null, staleReads: number | null, peakQueueDepth: number | null, lostMessages: number | null, statusFlaps: number | null, staleOnline: number | null, inboxWritesPerSec: number | null, };
+exposedBackends: number, peakBusy: number, peakDbConnections: number, cacheOps: number, requestsTotal: number, requestsOk: number, requestsRejected: number, requestsTimedOut: number, requestsUnreachable: number, duplicateIds: number | null, outOfOrderIds: number | null, lostUpdates: number | null, writeConflicts: number | null, duplicateWrites: number | null, staleReads: number | null, peakQueueDepth: number | null, lostMessages: number | null, statusFlaps: number | null, staleOnline: number | null, inboxWritesPerSec: number | null, 
+/**
+ * Users whose session was destroyed (plan 1b R19). Null without session state.
+ */
+lostSessions: number | null, 
+/**
+ * Requests turned away by a rate limit (R15). Null without a limit.
+ */
+requestsThrottled: number | null, 
+/**
+ * Extra attempts sent by client retries (R13). Null without retries.
+ */
+retriesSent: number | null, 
+/**
+ * Share of cache lookups answered by a cache (R7). Null without a cache.
+ */
+cacheHitRatio: number | null, 
+/**
+ * Share of static requests answered at the CDN edge (R9). Null without a CDN.
+ */
+cdnHitRatio: number | null, 
+/**
+ * Most instances up at once on autoscaled nodes (R16). Null without autoscaling.
+ */
+peakInstances: number | null, };

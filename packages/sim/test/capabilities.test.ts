@@ -12,6 +12,8 @@ const TS_KEYS: Record<keyof Capabilities, true> = {
   calibrationFields: true,
   configKeys: true,
   nodeOverrideKeys: true,
+  dynamic: true,
+  behaviors: true,
 };
 
 const camel = (s: string) => s.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase());

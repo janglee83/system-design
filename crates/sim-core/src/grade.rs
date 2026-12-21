@@ -32,6 +32,12 @@ pub fn metric_value(m: &Metrics, key: &str) -> Option<f64> {
         "statusFlaps" => return m.status_flaps,
         "staleOnline" => return m.stale_online,
         "inboxWritesPerSec" => return m.inbox_writes_per_sec,
+        "lostSessions" => return m.lost_sessions,
+        "requestsThrottled" => return m.requests_throttled,
+        "retriesSent" => return m.retries_sent,
+        "cacheHitRatio" => return m.cache_hit_ratio,
+        "cdnHitRatio" => return m.cdn_hit_ratio,
+        "peakInstances" => return m.peak_instances,
         _ => return None,
     })
 }
@@ -183,6 +189,12 @@ mod tests {
                     status_flaps: Some(0.0),
                     stale_online: Some(0.0),
                     inbox_writes_per_sec: Some(0.0),
+                    lost_sessions: Some(0.0),
+                    requests_throttled: Some(0.0),
+                    retries_sent: Some(0.0),
+                    cache_hit_ratio: Some(0.0),
+                    cdn_hit_ratio: Some(0.0),
+                    peak_instances: Some(0.0),
                     ..Metrics::default()
                 },
                 key,

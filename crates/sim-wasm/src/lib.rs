@@ -61,6 +61,8 @@ struct CapabilitiesJs<'a> {
     calibration_fields: &'a [String],
     config_keys: &'a std::collections::BTreeMap<String, Vec<String>>,
     node_override_keys: &'a [String],
+    dynamic: &'a [String],
+    behaviors: &'a [String],
 }
 
 #[wasm_bindgen]
@@ -200,5 +202,7 @@ pub fn capabilities() -> Result<JsValue, JsValue> {
         calibration_fields: &c.calibration_fields,
         config_keys: &c.config_keys,
         node_override_keys: &c.node_override_keys,
+        dynamic: &c.dynamic,
+        behaviors: &c.behaviors,
     })
 }

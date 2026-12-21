@@ -29,5 +29,11 @@ expression: result.metrics
   "lostMessages": null,
   "statusFlaps": null,
   "staleOnline": null,
-  "inboxWritesPerSec": null
+  "inboxWritesPerSec": null,
+  "lostSessions": null,
+  "requestsThrottled": null,
+  "retriesSent": null,
+  "cacheHitRatio": null,
+  "cdnHitRatio": null,
+  "peakInstances": null
 }

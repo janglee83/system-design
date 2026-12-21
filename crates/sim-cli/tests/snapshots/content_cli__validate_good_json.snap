@@ -50,7 +50,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": []
         },
@@ -83,7 +89,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": [
             "node.overloaded"
@@ -118,7 +130,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": [
             "instance.down"
@@ -153,7 +171,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": [
             "instance.down"
@@ -198,7 +222,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": []
         },
@@ -231,7 +261,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": [
             "node.overloaded"
@@ -266,7 +302,13 @@ expression: stdout_of(&good)
             "lostMessages": null,
             "statusFlaps": null,
             "staleOnline": null,
-            "inboxWritesPerSec": null
+            "inboxWritesPerSec": null,
+            "lostSessions": null,
+            "requestsThrottled": null,
+            "retriesSent": null,
+            "cacheHitRatio": null,
+            "cdnHitRatio": null,
+            "peakInstances": null
           },
           "events": [
             "node.overloaded"
