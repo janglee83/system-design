@@ -37,6 +37,7 @@ export function Palette({
   allowedKinds,
   running = false,
   prices = {},
+  engine = "ready",
 }: {
   metas: readonly ComponentMeta[];
   planned: readonly string[];
@@ -44,6 +45,8 @@ export function Palette({
   allowedKinds?: readonly string[] | null;
   running?: boolean;
   prices?: Readonly<Record<string, number | null>>;
+  /** Until the engine is ready its components are unknown: the drawer says so instead of listing them. */
+  engine?: "loading" | "error" | "ready";
 }) {
   const t = useTranslations();
   const [open, setOpenState] = useState<Category | null>("entry");
@@ -79,7 +82,16 @@ export function Palette({
     <div className="flex h-full min-h-0" data-testid="palette">
       <CategoryRail items={items} open={shown} onOpen={setOpen} blocked={running ? t("palette.running") : null} />
       {shown ? (
-        <PaletteDrawer items={items} category={shown} query={query} onQuery={setQuery} onAdd={add} onClose={() => setOpen(null)} prices={prices} />
+        <PaletteDrawer
+          items={items}
+          category={shown}
+          query={query}
+          onQuery={setQuery}
+          onAdd={add}
+          onClose={() => setOpen(null)}
+          prices={prices}
+          notice={engine === "ready" ? null : t(engine === "loading" ? "palette.engineLoading" : "palette.engineError")}
+        />
       ) : null}
     </div>
   );

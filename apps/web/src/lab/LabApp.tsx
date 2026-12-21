@@ -138,11 +138,12 @@ const NO_METAS: never[] = [];
 /** The palette, fed by the engine's component list, the planned kinds and the challenge's allowed kinds. */
 function PalettePane({ planned }: { planned: readonly string[] }) {
   const metas = useEngineStore((s) => s.info?.components ?? NO_METAS);
+  const engine = useEngineStore((s) => (s.status === "ready" ? "ready" : s.status === "error" ? "error" : "loading"));
   const allowedKinds = useDesign((s) => s.design.challenge?.limits.allowedKinds ?? null);
   const running = useRuns((s) => s.status === "running");
   const prices = useKindPrices(metas);
   const add = useAddComponent();
-  return <Palette metas={metas} planned={planned} onAdd={(k) => add(k)} allowedKinds={allowedKinds} running={running} prices={prices} />;
+  return <Palette metas={metas} planned={planned} onAdd={(k) => add(k)} allowedKinds={allowedKinds} running={running} prices={prices} engine={engine} />;
 }
 
 function ConnectPane() {

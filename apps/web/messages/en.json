@@ -430,7 +430,9 @@
     },
     "rail": "Component types",
     "running": "Stop the run to add components",
-    "close": "Close the drawer"
+    "close": "Close the drawer",
+    "engineLoading": "Components appear once the simulator has started.",
+    "engineError": "The simulator is not running, so components cannot be added yet."
   },
   "connect": {
     "title": "Connect {source} to…",

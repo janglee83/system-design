@@ -19,6 +19,7 @@ export function PaletteDrawer({
   onAdd,
   onClose,
   prices,
+  notice = null,
 }: {
   items: readonly CatalogItem[];
   category: Category;
@@ -27,6 +28,8 @@ export function PaletteDrawer({
   onAdd: (kind: string) => void;
   onClose: () => void;
   prices: Readonly<Record<string, number | null>>;
+  /** Shown instead of the rows (the engine is starting or failed): no "coming soon" for kinds that are fine. */
+  notice?: string | null;
 }) {
   const t = useTranslations();
   const searching = query.trim() !== "";
@@ -61,8 +64,9 @@ export function PaletteDrawer({
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        {groups.length === 0 ? <p className="px-2 text-body text-text-3">{t("palette.noMatch", { query })}</p> : null}
-        {groups.map((g) => (
+        {notice ? <p className="px-2 py-1 text-body text-text-3">{notice}</p> : null}
+        {notice ? null : groups.length === 0 ? <p className="px-2 text-body text-text-3">{t("palette.noMatch", { query })}</p> : null}
+        {(notice ? [] : groups).map((g) => (
           <section key={g.category} className="mb-2">
             {searching ? <h3 className="section-label px-2 pt-1 pb-1">{t(`paletteCategory.${g.category}.name`)}</h3> : null}
             <ul>

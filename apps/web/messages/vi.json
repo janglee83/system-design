@@ -430,7 +430,9 @@
     },
     "rail": "Loại thành phần",
     "running": "Dừng lần chạy để thêm thành phần",
-    "close": "Đóng ngăn"
+    "close": "Đóng ngăn",
+    "engineLoading": "Các thành phần sẽ hiện ra khi bộ mô phỏng khởi động xong.",
+    "engineError": "Bộ mô phỏng chưa chạy, nên chưa thêm được thành phần."
   },
   "connect": {
     "title": "Nối {source} tới…",

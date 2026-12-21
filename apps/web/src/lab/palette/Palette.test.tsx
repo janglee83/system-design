@@ -99,5 +99,24 @@ describe("Palette (4C)", () => {
     expect(screen.queryByRole("tabpanel")).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(7);
   });
+
+  it("while the engine starts or failed, says why instead of listing components as coming soon (Task 36 review)", () => {
+    for (const [engine, text] of [
+      ["loading", "Components appear once the simulator has started."],
+      ["error", "The simulator is not running, so components cannot be added yet."],
+    ] as const) {
+      const view = render(
+        <NextIntlClientProvider locale="en" messages={en}>
+          <TooltipProvider>
+            <Palette metas={[]} planned={PLANNED} onAdd={vi.fn()} engine={engine} prices={{}} />
+          </TooltipProvider>
+        </NextIntlClientProvider>,
+      );
+      expect(screen.getByRole("tabpanel")).toHaveTextContent(text);
+      expect(screen.queryByText("Coming soon")).toBeNull();
+      expect(screen.queryAllByRole("button", { name: /^Add / })).toHaveLength(0);
+      view.unmount();
+    }
+  });
 });
 
