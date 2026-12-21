@@ -30,7 +30,14 @@ test("a 30-node run takes under 50 ms in the worker (median of 5)", async ({ pag
   expect(times[2]!).toBeLessThan(50);
 });
 
-test("playback with 30 nodes holds 60 fps (median frame ≤ 17.5 ms)", async ({ page }) => {
+// The 60 fps budget (spec §7) is defined for a mid-range laptop: it is asserted in local dev-container
+// runs. A GitHub-hosted runner (shared 2-vCPU VM, no GPU) drives requestAnimationFrame at 60 or
+// 30 fps from run to run, so CI asserts a regression floor instead: a median frame of at most
+// 34 ms, which catches a drop below about 30 fps there (owner ruling, PR #5). The numbers are always
+// logged and recorded in docs/perf/lab.md.
+const FRAME_BUDGET_MS = process.env.SD_E2E_CONTAINER && !process.env.CI ? 17.5 : 34;
+
+test(`playback with 30 nodes holds its frame budget (median frame ≤ ${FRAME_BUDGET_MS} ms)`, async ({ page }) => {
   await openLab(page);
   await importFixture(page, "thirty-nodes.sdlab.json");
   const bar = page.getByTestId("run-bar");
@@ -54,6 +61,6 @@ test("playback with 30 nodes holds 60 fps (median frame ≤ 17.5 ms)", async ({ 
   );
   intervals.sort((a, b) => a - b);
   const median = intervals[90]!;
-  console.log(`PERF frame-median-ms ${median.toFixed(2)} p95 ${intervals[171]!.toFixed(2)}`);
-  expect(median).toBeLessThanOrEqual(17.5);
+  console.log(`PERF frame-median-ms ${median.toFixed(2)} p95 ${intervals[171]!.toFixed(2)} budget ${FRAME_BUDGET_MS}`);
+  expect(median).toBeLessThanOrEqual(FRAME_BUDGET_MS);
 });
