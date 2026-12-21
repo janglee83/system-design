@@ -397,3 +397,20 @@ test("a workload number clamped to its limit shows the hint", async ({ page }) =
   const shown = () => page.getByText("Đã đặt 1000000, mức lớn nhất cho phép.").evaluateAll((els) => els.some((e) => e.getClientRects().length > 0));
   await expect.poll(shown).toBe(true);
 });
+
+// QA: at 1280×800 the empty-Lab column was taller than the canvas and ran under the zoom bar.
+test("at 1280×800 the empty Lab fits above the canvas controls", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/vi/lab");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  const bar = (await page.getByTestId("canvas-controls").boundingBox())!;
+  const lab = page.getByTestId("empty-lab");
+  await expect(lab.getByRole("link", { name: "Xem tất cả" })).toBeVisible();
+  const parts = lab.locator("h2, p, ul.grid > li, a");
+  for (const el of await parts.all()) {
+    const b = await el.boundingBox();
+    if (!b || b.height === 0) continue;
+    const overlaps = b.x < bar.x + bar.width && bar.x < b.x + b.width && b.y < bar.y + bar.height && bar.y < b.y + b.height;
+    expect(overlaps, `${await el.textContent()} ${JSON.stringify({ b, bar })}`).toBe(false);
+  }
+});

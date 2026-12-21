@@ -46,14 +46,17 @@ export function EmptyLab({ starts }: { starts: readonly ChallengeStart[] }) {
   const dragging = usePaletteDrag();
   const card = "flex flex-col gap-2 rounded-lg border border-border bg-surface p-3 text-left shadow-1 transition-[box-shadow,transform] duration-(--sd-t-fast) hover:-translate-y-px hover:shadow-2";
   return (
-    <div data-testid="empty-lab" className="pointer-events-none absolute inset-0 grid place-items-center overflow-y-auto p-6">
+    // Bottom padding keeps the column above the canvas controls; my-auto centres it while it fits
+    // and lets it scroll (top first) when it does not (QA: it ran under the zoom bar at 1280×800).
+    <div data-testid="empty-lab" className="pointer-events-none absolute inset-0 flex flex-col items-center overflow-y-auto px-6 pt-6 pb-16">
       <div
         className={cn(
-          "flex w-full max-w-[720px] flex-col items-center gap-5 text-center transition-opacity duration-(--sd-t-fast)",
+          "my-auto flex w-full max-w-[720px] flex-col items-center gap-5 text-center transition-opacity duration-(--sd-t-fast)",
           dragging ? "pointer-events-none opacity-30" : "pointer-events-auto",
         )}
       >
-        <div aria-hidden className="flex items-center gap-3">
+        {/* The illustration gives way on short screens, so the start cards fit. */}
+        <div aria-hidden className="flex items-center gap-3 [@media(max-height:860px)]:hidden">
           {HERO.map((k, i) => (
             <span key={k} className="flex items-center gap-3">
               {i > 0 ? <span className="h-px w-10 border-t-2 border-dashed border-border-strong" /> : null}
