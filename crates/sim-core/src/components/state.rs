@@ -1,0 +1,50 @@
+//! Per-node run state, shared by the tick loop and each kind's `step()` hook.
+
+use super::{Capacity, Role, Routing};
+use crate::types::{EdgeKind, SimEvent};
+
+/// Request classes carried through the fluid model: read, write and static (plan 1b R9).
+pub const CLASSES: usize = 3;
+pub const R: usize = 0;
+pub const W: usize = 1;
+pub const S: usize = 2;
+
+pub struct NodeState {
+    pub(crate) id: String,
+    pub(crate) role: Role,
+    pub(crate) routing: Routing,
+    pub(crate) is_entry: bool,
+    pub(crate) cap: Capacity,
+    pub(crate) cost: f64,
+    pub(crate) instances_total: u32,
+    pub(crate) instances_up: u32,
+    /// Databases only: false while the primary is lost (writes fail).
+    pub(crate) primary_up: bool,
+    /// Databases only: when a replica will be promoted after losing the primary.
+    pub(crate) promote_at_ms: Option<f64>,
+    pub(crate) children: Vec<(usize, EdgeKind)>,
+    pub(crate) queue: f64,
+    // Forward pass, reset every tick.
+    pub(crate) inflow: [f64; CLASSES],
+    pub(crate) served: [f64; CLASSES],
+    pub(crate) rejected: f64,
+    pub(crate) busy: f64,
+    pub(crate) wait_ms: f64,
+    pub(crate) lat_ms: f64,
+    pub(crate) fail_reject: [f64; CLASSES],
+    pub(crate) fail_down: [f64; CLASSES],
+    // Reverse pass, recomputed every tick.
+    pub(crate) ok: [f64; CLASSES],
+    pub(crate) okd: [f64; CLASSES],
+    pub(crate) path_lat: [f64; CLASSES],
+    /// Clients only: path latency of the previous tick. Latency moves between the previous and
+    /// the current value during a tick, so requests booked this tick spread over that window.
+    pub(crate) prev_path_lat: Option<[f64; CLASSES]>,
+    pub(crate) overload_reported: bool,
+}
+
+/// What a `step()` hook may see and emit besides its own node.
+pub struct StepCtx<'a> {
+    pub now_ms: f64,
+    pub events: &'a mut Vec<SimEvent>,
+}

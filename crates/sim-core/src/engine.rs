@@ -1,89 +1,47 @@
 //! Fixed-tick fluid queueing model. Read the "Model summary" in the plan before changing it.
 
 use crate::calibration::*;
-use crate::components::{self, effective_capacity, effective_cost, Capacity, Role};
+use crate::components::{
+    self, effective_capacity, effective_cost, ComponentModel, Role, Routing, StepCtx, CLASSES, R,
+    S, W,
+};
 use crate::faults::FaultQueue;
 use crate::histogram::Histogram;
 use crate::rng::Pcg32;
 use crate::types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) struct NodeRt {
-    pub id: String,
-    pub role: Role,
-    pub is_entry: bool,
-    pub cap: Capacity,
-    pub cost: f64,
-    pub instances_total: u32,
-    pub instances_up: u32,
-    /// Databases only: false while the primary is lost (writes fail).
-    pub primary_up: bool,
-    /// Databases only: when a replica will be promoted after losing the primary.
-    pub promote_at_ms: Option<f64>,
-    pub children: Vec<(usize, EdgeKind)>,
-    pub queue: f64,
-    // Forward pass, reset every tick.
-    pub in_read: f64,
-    pub in_write: f64,
-    pub served_read: f64,
-    pub served_write: f64,
-    pub rejected: f64,
-    pub busy: f64,
-    pub wait_ms: f64,
-    pub lat_ms: f64,
-    pub fail_reject_r: f64,
-    pub fail_reject_w: f64,
-    pub fail_down_r: f64,
-    pub fail_down_w: f64,
-    // Reverse pass, recomputed every tick.
-    pub ok_r: f64,
-    pub ok_w: f64,
-    pub okd_r: f64,
-    pub okd_w: f64,
-    pub path_lat_ms: f64,
-    /// Clients only: path latency of the previous tick. Latency moves between the previous and
-    /// the current value during a tick, so requests booked this tick spread over that window.
-    pub prev_path_lat_ms: Option<f64>,
-    overload_reported: bool,
-}
+pub(crate) use crate::components::NodeState as NodeRt;
 
-impl NodeRt {
-    fn new(n: &Node, cal: &Calibration) -> NodeRt {
-        let model = components::get(&n.kind).expect("graph was validated");
-        let meta = model.meta();
-        let instances = model.instances(n);
-        NodeRt {
-            id: n.id.clone(),
-            role: meta.role,
-            is_entry: meta.is_entry,
-            cap: effective_capacity(model, n, cal),
-            cost: effective_cost(model, n, cal),
-            instances_total: instances,
-            instances_up: instances,
-            primary_up: true,
-            promote_at_ms: None,
-            children: Vec::new(),
-            queue: 0.0,
-            in_read: 0.0,
-            in_write: 0.0,
-            served_read: 0.0,
-            served_write: 0.0,
-            rejected: 0.0,
-            busy: 0.0,
-            wait_ms: 0.0,
-            lat_ms: 0.0,
-            fail_reject_r: 0.0,
-            fail_reject_w: 0.0,
-            fail_down_r: 0.0,
-            fail_down_w: 0.0,
-            ok_r: 0.0,
-            ok_w: 0.0,
-            okd_r: 0.0,
-            okd_w: 0.0,
-            path_lat_ms: 0.0,
-            prev_path_lat_ms: None,
-            overload_reported: false,
-        }
+fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt {
+    let meta = model.meta();
+    let instances = model.instances(n);
+    NodeRt {
+        id: n.id.clone(),
+        role: meta.role,
+        routing: model.routing(),
+        is_entry: meta.is_entry,
+        cap: effective_capacity(model, n, cal),
+        cost: effective_cost(model, n, cal),
+        instances_total: instances,
+        instances_up: instances,
+        primary_up: true,
+        promote_at_ms: None,
+        children: Vec::new(),
+        queue: 0.0,
+        inflow: [0.0; CLASSES],
+        served: [0.0; CLASSES],
+        rejected: 0.0,
+        busy: 0.0,
+        wait_ms: 0.0,
+        lat_ms: 0.0,
+        fail_reject: [0.0; CLASSES],
+        fail_down: [0.0; CLASSES],
+        ok: [0.0; CLASSES],
+        okd: [0.0; CLASSES],
+        path_lat: [0.0; CLASSES],
+        prev_path_lat: None,
+        overload_reported: false,
     }
 }
 
@@ -128,6 +86,7 @@ pub(crate) struct Engine<'a> {
     /// Resolved world parameters (defaults + input.calibration).
     pub(crate) cal: Calibration,
     pub nodes: Vec<NodeRt>,
+    pub(crate) models: Vec<&'static dyn ComponentModel>,
     pub events: Vec<SimEvent>,
     /// Multiplies client traffic; faults such as traffic-surge-3x change it.
     pub rate_multiplier: f64,
@@ -146,6 +105,8 @@ pub(crate) struct Engine<'a> {
     timeline: Vec<f32>,
     peak_busy: f64,
     peak_db_connections: f64,
+    /// Share of reads that are static (workload.params.staticShare, plan 1b R9).
+    pub(crate) static_share: f64,
 }
 
 /// Kahn's algorithm; ties broken by index (= node id order) for determinism.
@@ -170,6 +131,30 @@ fn topo_order(nodes: &[NodeRt]) -> Vec<usize> {
     order
 }
 
+/// The stages a service calls, in order (plan 1b R5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum StageKind {
+    Cache,
+    Db,
+    Storage,
+    Http,
+    Msg,
+}
+
+/// One group of downstream targets and the share of each class that goes through it.
+pub(crate) struct Stage {
+    pub kind: StageKind,
+    /// (child, edge kind, weight); weights add up to 1.
+    pub targets: Vec<(usize, EdgeKind, f64)>,
+    pub frac: [f64; CLASSES],
+}
+
+/// Equal weights, computed exactly as 1a did (`1.0 / len`).
+fn equal(targets: Vec<(usize, EdgeKind)>) -> Vec<(usize, EdgeKind, f64)> {
+    let w = 1.0 / targets.len() as f64;
+    targets.into_iter().map(|(c, k)| (c, k, w)).collect()
+}
+
 impl<'a> Engine<'a> {
     pub fn new(input: &'a SimInput) -> Self {
         let mut sorted: Vec<&Node> = input.graph.nodes.iter().collect();
@@ -180,7 +165,15 @@ impl<'a> Engine<'a> {
             .map(|(i, n)| (n.id.as_str(), i))
             .collect();
         let cal = Calibration::resolve(input.calibration.as_ref());
-        let mut nodes: Vec<NodeRt> = sorted.iter().map(|n| NodeRt::new(n, &cal)).collect();
+        let models: Vec<&'static dyn ComponentModel> = sorted
+            .iter()
+            .map(|n| components::get(&n.kind).expect("graph was validated"))
+            .collect();
+        let mut nodes: Vec<NodeRt> = sorted
+            .iter()
+            .zip(&models)
+            .map(|(n, m)| node_state(n, *m, &cal))
+            .collect();
 
         let mut edges: Vec<&Edge> = input.graph.edges.iter().collect();
         edges.sort_by(|a, b| (&a.from, &a.to, &a.id).cmp(&(&b.from, &b.to, &b.id)));
@@ -194,11 +187,18 @@ impl<'a> Engine<'a> {
             .filter(|&i| nodes[i].role == Role::Client)
             .collect();
         let ticks = (libm::ceil(f64::from(input.duration_ms) / TICK_MS) as u32).max(1);
+        let static_share = input
+            .workload
+            .params
+            .get("staticShare")
+            .copied()
+            .unwrap_or(0.0);
 
         Engine {
             input,
             cal,
             nodes,
+            models,
             events: Vec::new(),
             rate_multiplier: 1.0,
             now_ms: 0.0,
@@ -216,6 +216,7 @@ impl<'a> Engine<'a> {
             timeline: Vec::new(),
             peak_busy: 0.0,
             peak_db_connections: 0.0,
+            static_share,
         }
     }
 
@@ -276,13 +277,17 @@ impl<'a> Engine<'a> {
         let write_ratio = self.write_ratio();
 
         for n in &mut self.nodes {
-            n.in_read = 0.0;
-            n.in_write = 0.0;
+            n.inflow = [0.0; CLASSES];
         }
         let share = generated / self.clients.len() as f64;
         for &c in &self.clients {
-            self.nodes[c].in_write = share * write_ratio;
-            self.nodes[c].in_read = share * (1.0 - write_ratio);
+            let n = &mut self.nodes[c];
+            n.inflow[W] = share * write_ratio;
+            n.inflow[R] = share * (1.0 - write_ratio);
+            if self.static_share > 0.0 {
+                n.inflow[S] = n.inflow[R] * self.static_share;
+                n.inflow[R] -= n.inflow[S];
+            }
         }
 
         for k in 0..self.order.len() {
@@ -298,138 +303,119 @@ impl<'a> Engine<'a> {
         self.book_clients();
     }
 
-    /// Where node i sends traffic this tick. Balancers skip children with nothing up;
-    /// databases are terminal.
-    pub fn targets(&self, i: usize) -> Vec<(usize, EdgeKind)> {
+    /// Where node i sends traffic this tick, as stages (plan 1b R5). Clients and balancers have
+    /// one stage carrying every class; terminal kinds have none.
+    pub(crate) fn stages(&self, i: usize) -> Vec<Stage> {
         let n = &self.nodes[i];
-        match n.role {
-            Role::Database => Vec::new(),
-            Role::Balancer => n
-                .children
-                .iter()
-                .copied()
-                .filter(|&(c, _)| self.nodes[c].instances_up > 0)
-                .collect(),
-            Role::Client | Role::Service => n.children.clone(),
+        let all = [1.0; CLASSES];
+        match n.routing {
+            Routing::Terminal | Routing::Queue | Routing::Edge => Vec::new(),
+            Routing::Client => {
+                if n.children.is_empty() {
+                    return Vec::new();
+                }
+                vec![Stage {
+                    kind: StageKind::Http,
+                    targets: equal(n.children.clone()),
+                    frac: all,
+                }]
+            }
+            Routing::Split => {
+                let up: Vec<(usize, EdgeKind)> = n
+                    .children
+                    .iter()
+                    .copied()
+                    .filter(|&(c, _)| self.nodes[c].instances_up > 0)
+                    .collect();
+                if up.is_empty() {
+                    return Vec::new();
+                }
+                vec![Stage {
+                    kind: StageKind::Http,
+                    targets: equal(up),
+                    frac: all,
+                }]
+            }
+            Routing::Stages => self.service_stages(i),
         }
     }
 
+    fn service_stages(&self, i: usize) -> Vec<Stage> {
+        let n = &self.nodes[i];
+        let mut groups: BTreeMap<StageKind, Vec<(usize, EdgeKind)>> = BTreeMap::new();
+        for &(c, kind) in &n.children {
+            let stage = match kind {
+                EdgeKind::Cache => StageKind::Cache,
+                EdgeKind::Db => StageKind::Db,
+                EdgeKind::Msg => StageKind::Msg,
+                EdgeKind::Http if self.nodes[c].role == Role::Storage => StageKind::Storage,
+                EdgeKind::Http => StageKind::Http,
+            };
+            groups.entry(stage).or_default().push((c, kind));
+        }
+        let has_cache = groups.contains_key(&StageKind::Cache);
+        let miss = if has_cache {
+            1.0 - self.cache_hit(i)
+        } else {
+            1.0
+        };
+        groups
+            .into_iter()
+            .map(|(kind, targets)| Stage {
+                kind,
+                frac: match kind {
+                    StageKind::Cache => [1.0, 0.0, 0.0],
+                    StageKind::Db => [miss, 1.0, 0.0],
+                    StageKind::Storage => [0.0, 0.0, 1.0],
+                    StageKind::Http => [1.0; CLASSES],
+                    StageKind::Msg => [0.0, 1.0, 0.0],
+                },
+                targets: equal(targets),
+            })
+            .collect()
+    }
+
+    /// Share of node i's reads answered by its caches this tick (plan 1b R7; Task 5).
+    pub(crate) fn cache_hit(&self, _i: usize) -> f64 {
+        0.0
+    }
+
     fn serve(&mut self, i: usize) {
-        let now = self.now_ms;
         let n = &mut self.nodes[i];
-        n.served_read = 0.0;
-        n.served_write = 0.0;
+        n.served = [0.0; CLASSES];
         n.rejected = 0.0;
         n.busy = 0.0;
         n.wait_ms = 0.0;
         n.lat_ms = 0.0;
-        n.fail_reject_r = 0.0;
-        n.fail_reject_w = 0.0;
-        n.fail_down_r = 0.0;
-        n.fail_down_w = 0.0;
+        n.fail_reject = [0.0; CLASSES];
+        n.fail_down = [0.0; CLASSES];
 
         if n.role == Role::Client {
-            n.served_read = n.in_read;
-            n.served_write = n.in_write;
+            n.served = n.inflow;
             return;
         }
         if n.instances_up == 0 {
-            n.fail_down_r = 1.0;
-            n.fail_down_w = 1.0;
+            n.fail_down = [1.0; CLASSES];
             n.queue = 0.0;
             return;
         }
-
-        let writes_down = n.role == Role::Database && !n.primary_up;
-        if writes_down {
-            n.fail_down_w = 1.0;
-        }
-        let in_write = if writes_down { 0.0 } else { n.in_write };
-        let arriving = n.in_read + in_write;
-
-        let instances = f64::from(n.instances_up);
-        let cap_rps = n.cap.rps * instances;
-        let per_tick = cap_rps * TICK_MS / 1000.0;
-        // Requests may wait longer than the client timeout; the client books them as timed out.
-        // Every role: a server does not know its callers' timeout, so only its own queue size
-        // bounds the wait (reference evidence for the web tier; see fixtures/parity).
-        let queue_limit = n.cap.max_queue * instances;
-
-        let total = n.queue + arriving;
-        let served = total.min(per_tick);
-        let remaining = total - served;
-        let rejected = (remaining - queue_limit).max(0.0);
-        n.queue = remaining - rejected;
-        n.rejected = rejected;
-        n.busy = if per_tick > 0.0 {
-            served / per_tick
-        } else {
-            0.0
+        let mut ctx = StepCtx {
+            now_ms: self.now_ms,
+            events: &mut self.events,
         };
-
-        n.wait_ms = if cap_rps > 0.0 {
-            n.queue / cap_rps * 1000.0
-        } else {
-            0.0
-        };
-        n.lat_ms = match n.cap.latency_knee {
-            // Web tier: fixed service time plus FIFO queue wait (parity: fixtures/parity).
-            None => n.cap.service_ms + n.wait_ms,
-            // Balancers and databases: service time inflated by utilization, capped so it
-            // stays finite, plus queue wait.
-            Some(cap) => {
-                let rho = if per_tick > 0.0 {
-                    (arriving / per_tick).min(cap)
-                } else {
-                    cap
-                };
-                n.cap.service_ms / (1.0 - rho) + n.wait_ms
-            }
-        };
-
-        // Overflow rejects newly arriving requests (queued ones were already admitted), so the
-        // fraction is taken over arrivals, not queue + arrivals. Capped at 1 in case the queue
-        // limit shrank (instances lost) and also dropped previously queued work.
-        let reject_frac = if arriving > 0.0 {
-            (rejected / arriving).min(1.0)
-        } else {
-            0.0
-        };
-        n.fail_reject_r = reject_frac;
-        n.fail_reject_w = if writes_down { 0.0 } else { reject_frac };
-
-        let read_share = if arriving > 0.0 {
-            n.in_read / arriving
-        } else {
-            1.0
-        };
-        n.served_read = served * read_share;
-        n.served_write = served - n.served_read;
-
-        if rejected > 0.0 && !n.overload_reported {
-            n.overload_reported = true;
-            let mut params = BTreeMap::new();
-            params.insert("busy".to_string(), n.busy);
-            self.events.push(SimEvent {
-                at_ms: now as u32,
-                node: Some(n.id.clone()),
-                code: "node.overloaded".into(),
-                params,
-            });
-        }
+        self.models[i].step(n, &mut ctx);
     }
 
     fn forward(&mut self, i: usize) {
-        let targets = self.targets(i);
-        if targets.is_empty() {
-            return;
-        }
-        let w = 1.0 / targets.len() as f64;
-        let read = self.nodes[i].served_read * w;
-        let write = self.nodes[i].served_write * w;
-        for (c, _) in targets {
-            self.nodes[c].in_read += read;
-            self.nodes[c].in_write += write;
+        let stages = self.stages(i);
+        let served = self.nodes[i].served;
+        for st in stages {
+            for (c, _, w) in st.targets {
+                let inflow = &mut self.nodes[c].inflow;
+                for (k, slot) in inflow.iter_mut().enumerate() {
+                    *slot += served[k] * st.frac[k] * w;
+                }
+            }
         }
     }
 
@@ -440,77 +426,116 @@ impl<'a> Engine<'a> {
             }
             self.peak_busy = self.peak_busy.max(n.busy);
             if n.role == Role::Database {
-                let conns = (n.served_read + n.served_write) * n.lat_ms / TICK_MS + n.queue;
+                let conns =
+                    (n.served[R] + n.served[W] + n.served[S]) * n.lat_ms / TICK_MS + n.queue;
                 self.peak_db_connections = self.peak_db_connections.max(conns);
             }
         }
     }
 
     fn resolve(&mut self, i: usize) {
-        let targets = self.targets(i);
-        let role = self.nodes[i].role;
-        let (cr, cw, cdr, cdw, clat) = if targets.is_empty() {
-            match role {
-                // Nowhere to send the request: it cannot complete.
-                Role::Client | Role::Balancer => (0.0, 0.0, 0.0, 0.0, 0.0),
-                // Services without downstream and databases answer by themselves.
-                Role::Service | Role::Database => (1.0, 1.0, 1.0, 1.0, 0.0),
+        let stages = self.stages(i);
+        let routing = self.nodes[i].routing;
+        // Per class: (ok, ok-or-rejected, downstream latency).
+        let mut down = [(0.0, 0.0, 0.0); CLASSES];
+        if stages.is_empty() {
+            let answers = !matches!(routing, Routing::Client | Routing::Split);
+            if answers {
+                down = [(1.0, 1.0, 0.0); CLASSES];
             }
         } else {
-            let w = 1.0 / targets.len() as f64;
-            let mut acc = (0.0, 0.0, 0.0, 0.0, 0.0);
-            for (c, kind) in targets {
-                let ch = &self.nodes[c];
-                acc.0 += w * ch.ok_r;
-                acc.1 += w * ch.ok_w;
-                acc.2 += w * ch.okd_r;
-                acc.3 += w * ch.okd_w;
-                acc.4 += w * (self.cal.edge_delay_ms(kind) + ch.path_lat_ms);
+            for (k, d) in down.iter_mut().enumerate() {
+                let (mut ok, mut okd, mut lat) = (1.0, 1.0, 0.0);
+                for st in &stages {
+                    let mut acc = (0.0, 0.0, 0.0);
+                    for &(c, kind, w) in &st.targets {
+                        let ch = &self.nodes[c];
+                        acc.0 += w * ch.ok[k];
+                        acc.1 += w * ch.okd[k];
+                        acc.2 += w * (self.cal.edge_delay_ms(kind) + ch.path_lat[k]);
+                    }
+                    let f = st.frac[k];
+                    // A cache miss or a failed lookup falls through to the next stage.
+                    if st.kind != StageKind::Cache {
+                        ok *= (1.0 - f) + f * acc.0;
+                        okd *= (1.0 - f) + f * acc.1;
+                    }
+                    lat += f * acc.2;
+                }
+                *d = (ok, okd, lat);
             }
-            acc
-        };
+        }
         let n = &mut self.nodes[i];
-        n.ok_r = (1.0 - n.fail_down_r) * (1.0 - n.fail_reject_r) * cr;
-        n.ok_w = (1.0 - n.fail_down_w) * (1.0 - n.fail_reject_w) * cw;
-        n.okd_r = (1.0 - n.fail_down_r) * cdr;
-        n.okd_w = (1.0 - n.fail_down_w) * cdw;
-        n.path_lat_ms = n.lat_ms + clat;
+        for (k, &(cok, cokd, clat)) in down.iter().enumerate() {
+            n.ok[k] = (1.0 - n.fail_down[k]) * (1.0 - n.fail_reject[k]) * cok;
+            n.okd[k] = (1.0 - n.fail_down[k]) * cokd;
+            n.path_lat[k] = n.lat_ms + clat;
+        }
     }
 
     fn book_clients(&mut self) {
         let timeout = self.timeout_ms();
         for k in 0..self.clients.len() {
             let c = self.clients[k];
-            let lat = self.nodes[c].path_lat_ms;
-            let prev = self.nodes[c].prev_path_lat_ms.replace(lat).unwrap_or(lat);
-            let n = &self.nodes[c];
-            let (gr, gw) = (n.in_read, n.in_write);
-            let generated = gr + gw;
+            let lat = self.nodes[c].path_lat;
+            let prev = self.nodes[c].prev_path_lat.replace(lat).unwrap_or(lat);
+            let (g, ok, okd) = {
+                let n = &self.nodes[c];
+                (n.inflow, n.ok, n.okd)
+            };
+            let generated = g[R] + g[W] + g[S];
             if generated <= 0.0 {
                 continue;
             }
-            let unreachable = gr * (1.0 - n.okd_r) + gw * (1.0 - n.okd_w);
-            let rejected = gr * (n.okd_r - n.ok_r) + gw * (n.okd_w - n.ok_w);
+            let unreachable = g[R] * (1.0 - okd[R]) + g[W] * (1.0 - okd[W]) + g[S] * (1.0 - okd[S]);
+            let rejected =
+                g[R] * (okd[R] - ok[R]) + g[W] * (okd[W] - ok[W]) + g[S] * (okd[S] - ok[S]);
             // Computed as the remainder so the four buckets always add up to the total.
             let good = generated - unreachable - rejected;
             self.totals.total += generated;
             self.totals.unreachable += unreachable;
             self.totals.rejected += rejected;
-            let (lo, hi) = (prev.min(lat), prev.max(lat));
-            let timed_out = good * timed_out_fraction(lo, hi, timeout);
-            let ok = good - timed_out;
-            self.totals.timed_out += timed_out;
-            self.totals.ok += ok;
-            // Record actual latencies: answered requests over [lo, min(hi, T)], timed-out ones
-            // over [max(lo, T), hi] (they still waited that long; p95 can exceed the timeout).
-            spread(&mut self.hist, lo, hi.min(timeout), ok);
-            spread(&mut self.hist, lo.max(timeout), hi, timed_out);
+            // One latency window when every class with traffic sees the same latency (every 1a
+            // design); otherwise each class is booked over its own window (plan 1b R6).
+            let classes: Vec<usize> = (0..CLASSES).filter(|&k| g[k] > 0.0).collect();
+            let first = classes[0];
+            if classes
+                .iter()
+                .all(|&k| lat[k] == lat[first] && prev[k] == prev[first])
+            {
+                self.book_window(prev[first], lat[first], good, timeout);
+            } else {
+                let mut left = good;
+                for (j, &k) in classes.iter().enumerate() {
+                    let part = if j + 1 == classes.len() {
+                        left
+                    } else {
+                        g[k] * ok[k]
+                    };
+                    left -= part;
+                    self.book_window(prev[k], lat[k], part, timeout);
+                }
+            }
         }
+    }
+
+    /// Books `good` answered requests whose latency moved from `prev` to `lat` this tick.
+    fn book_window(&mut self, prev: f64, lat: f64, good: f64, timeout: f64) {
+        let (lo, hi) = (prev.min(lat), prev.max(lat));
+        let timed_out = good * timed_out_fraction(lo, hi, timeout);
+        let ok = good - timed_out;
+        self.totals.timed_out += timed_out;
+        self.totals.ok += ok;
+        // Record actual latencies: answered requests over [lo, min(hi, T)], timed-out ones
+        // over [max(lo, T), hi] (they still waited that long; p95 can exceed the timeout).
+        spread(&mut self.hist, lo, hi.min(timeout), ok);
+        spread(&mut self.hist, lo.max(timeout), hi, timed_out);
     }
 
     fn record_frame(&mut self) {
         for n in &self.nodes {
-            let in_flight = (n.served_read + n.served_write) * n.lat_ms / TICK_MS + n.queue;
+            let in_flight =
+                (n.served[R] + n.served[W] + n.served[S]) * n.lat_ms / TICK_MS + n.queue;
             let up = if n.instances_up > 0 { 1.0 } else { 0.0 };
             self.timeline.extend_from_slice(&[
                 in_flight as f32,

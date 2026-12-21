@@ -1,6 +1,6 @@
 use super::{meta, num, Capacity, ComponentMeta, ComponentModel, ConfigField, Role};
 use crate::calibration::Calibration;
-use crate::types::{EdgeKind, Node};
+use crate::types::{EdgeKind, FaultKind, Node};
 
 const DEFAULT_CPU: f64 = 1.0;
 const DEFAULT_MEMORY_GB: f64 = 2.0;
@@ -22,6 +22,7 @@ impl ComponentModel for WebServer {
                 ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0),
                 ConfigField::number("memoryGb", DEFAULT_MEMORY_GB, 1.0, 64.0),
             ],
+            &[FaultKind::InstanceDown],
         )
     }
     fn capacity_per_instance(&self, node: &Node, cal: &Calibration) -> Capacity {

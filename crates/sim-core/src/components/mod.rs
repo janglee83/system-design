@@ -5,10 +5,15 @@
 mod client;
 mod lb;
 pub mod postgres;
+mod serve;
+mod state;
 mod web_server;
 
+pub use serve::serve_queue;
+pub use state::{NodeState, StepCtx, CLASSES, R, S, W};
+
 use crate::calibration::Calibration;
-use crate::types::{ConfigValue, EdgeKind, Node};
+use crate::types::{ConfigValue, EdgeKind, FaultKind, Node};
 use serde::{Deserialize, Serialize};
 
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -19,6 +24,41 @@ pub enum Role {
     Balancer,
     Service,
     Database,
+    Cache,
+    Queue,
+    Edge,
+    Storage,
+    External,
+}
+
+/// How a kind passes work downstream (plan 1b R1, R5). Derived from the role by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Routing {
+    /// Clients: spread over every child.
+    Client,
+    /// Balancers and gateways: spread over healthy children.
+    Split,
+    /// Services: call children stage by stage (cache, db, storage, http, msg).
+    Stages,
+    /// Answers by itself: databases, caches, storage, external services.
+    Terminal,
+    /// Accepts messages into a backlog and drains them to consumers.
+    Queue,
+    /// CDN: serves static hits at the edge, the rest goes to its origin children.
+    Edge,
+}
+
+impl Routing {
+    pub fn of(role: Role) -> Routing {
+        match role {
+            Role::Client => Routing::Client,
+            Role::Balancer => Routing::Split,
+            Role::Service => Routing::Stages,
+            Role::Queue => Routing::Queue,
+            Role::Edge => Routing::Edge,
+            Role::Database | Role::Cache | Role::Storage | Role::External => Routing::Terminal,
+        }
+    }
 }
 
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -27,6 +67,8 @@ pub enum Role {
 pub enum FieldKind {
     Number,
     Choice,
+    /// On/off; the value is a JSON boolean.
+    Toggle,
 }
 
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -75,6 +117,19 @@ impl ConfigField {
             FieldKind::Choice => value
                 .as_str()
                 .is_some_and(|v| self.options.iter().any(|o| o == v)),
+            FieldKind::Toggle => value.as_bool().is_some(),
+        }
+    }
+    /// An on/off switch.
+    pub fn toggle(key: &str, default: bool) -> Self {
+        ConfigField {
+            key: key.into(),
+            kind: FieldKind::Toggle,
+            default: ConfigValue::Bool(default),
+            min: None,
+            max: None,
+            integer: false,
+            options: vec![],
         }
     }
     pub fn choice(key: &str, default: &str, options: &[&str]) -> Self {
@@ -102,6 +157,8 @@ pub struct ComponentMeta {
     pub accepts: Vec<EdgeKind>,
     pub is_entry: bool,
     pub fields: Vec<ConfigField>,
+    /// Fault kinds that can hit a node of this kind (sorted by enum order).
+    pub faults: Vec<FaultKind>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -126,6 +183,15 @@ pub trait ComponentModel: Sync {
     }
     fn capacity_per_instance(&self, node: &Node, cal: &Calibration) -> Capacity;
     fn cost_per_month(&self, node: &Node, cal: &Calibration) -> f64;
+    /// How work leaves this kind. Derived from the role unless a kind needs otherwise.
+    fn routing(&self) -> Routing {
+        Routing::of(self.meta().role)
+    }
+    /// One tick of serving (spec 6.2). Fills `served`, `rejected`, `busy`, `wait_ms`, `lat_ms`
+    /// and the failure fractions from `inflow` and the queue. The default is the 1a queue.
+    fn step(&self, st: &mut NodeState, ctx: &mut StepCtx) {
+        serve_queue(st, ctx);
+    }
 }
 
 /// Sorted by kind so listings are stable.
@@ -203,8 +269,12 @@ pub(crate) fn meta(
     accepts: &[EdgeKind],
     is_entry: bool,
     fields: Vec<ConfigField>,
+    faults: &[FaultKind],
 ) -> ComponentMeta {
+    let mut faults = faults.to_vec();
+    faults.sort();
     ComponentMeta {
+        faults,
         kind: kind.into(),
         label_key: format!("component.{kind}"),
         category: category.into(),
@@ -327,6 +397,36 @@ mod tests {
         assert!(client.meta().accepts.is_empty());
         assert_eq!(client.meta().role, Role::Client);
         assert_eq!(client.cost_per_month(&node("client", 1, &[]), &cal()), 0.0);
+    }
+
+    #[test]
+    fn toggle_fields_accept_only_booleans() {
+        let f = ConfigField::toggle("autoscale", false);
+        assert_eq!(f.kind, FieldKind::Toggle);
+        assert!(f.accepts(&ConfigValue::Bool(true)));
+        assert!(!f.accepts(&ConfigValue::Num(1.0)));
+        assert!(!f.accepts(&ConfigValue::Str("true".into())));
+    }
+
+    #[test]
+    fn metadata_lists_the_faults_each_kind_can_take() {
+        use crate::types::FaultKind;
+        let faults = |k: &str| get(k).unwrap().meta().faults;
+        assert_eq!(faults("web-server"), vec![FaultKind::InstanceDown]);
+        assert_eq!(faults("lb"), vec![FaultKind::LbNodeDown]);
+        assert_eq!(faults("postgres"), vec![FaultKind::DbPrimaryDown]);
+        assert!(faults("client").is_empty());
+        for m in list_components() {
+            assert!(m.faults.windows(2).all(|w| w[0] < w[1]), "{}", m.kind);
+        }
+    }
+
+    #[test]
+    fn routing_follows_the_role() {
+        assert_eq!(get("lb").unwrap().routing(), Routing::Split);
+        assert_eq!(get("web-server").unwrap().routing(), Routing::Stages);
+        assert_eq!(get("postgres").unwrap().routing(), Routing::Terminal);
+        assert_eq!(get("client").unwrap().routing(), Routing::Client);
     }
 
     #[test]

@@ -308,7 +308,7 @@ pub struct Timeline {
 exported! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum RequestClass { Read, Write }
+pub enum RequestClass { Read, Write, Static }
 }
 
 exported! {

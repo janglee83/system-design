@@ -64,15 +64,23 @@ impl Engine<'_> {
         }
     }
 
-    fn pick_target(&mut self, f: &Fault, role: Role) -> Option<usize> {
-        let eligible = |n: &crate::engine::NodeRt| {
-            n.role == role && n.instances_up > 0 && (role != Role::Database || n.primary_up)
-        };
+    /// A node the fault can hit: its kind lists the fault (`ComponentMeta.faults`, plan 1b
+    /// R3) and it still has something to lose.
+    fn eligible(&self, i: usize, kind: FaultKind) -> bool {
+        let n = &self.nodes[i];
+        self.models[i].meta().faults.contains(&kind)
+            && n.instances_up > 0
+            && (n.role != Role::Database || n.primary_up)
+    }
+
+    fn pick_target(&mut self, f: &Fault) -> Option<usize> {
         match &f.target {
-            Some(id) => self.nodes.iter().position(|n| &n.id == id && eligible(n)),
+            Some(id) => {
+                (0..self.nodes.len()).find(|&i| &self.nodes[i].id == id && self.eligible(i, f.kind))
+            }
             None => {
                 let candidates: Vec<usize> = (0..self.nodes.len())
-                    .filter(|&i| eligible(&self.nodes[i]))
+                    .filter(|&i| self.eligible(i, f.kind))
                     .collect();
                 if candidates.is_empty() {
                     None
@@ -86,24 +94,22 @@ impl Engine<'_> {
     fn apply_fault(&mut self, f: &Fault) {
         let now = self.now_ms;
         let failover_ms = self.cal.pg_failover_ms;
-        let role = match f.kind {
+        match f.kind {
             FaultKind::TrafficSurge3x => {
                 self.rate_multiplier *= 3.0;
                 self.events
                     .push(event(now, None, "fault.traffic-surge", &[("factor", 3.0)]));
                 return;
             }
-            FaultKind::InstanceDown => Role::Service,
-            FaultKind::LbNodeDown => Role::Balancer,
-            FaultKind::DbPrimaryDown => Role::Database,
+            FaultKind::InstanceDown | FaultKind::LbNodeDown | FaultKind::DbPrimaryDown => {}
             _ => {
                 self.events
                     .push(event(now, f.target.as_deref(), "fault.unsupported", &[]));
                 return;
             }
-        };
+        }
 
-        let Some(i) = self.pick_target(f, role) else {
+        let Some(i) = self.pick_target(f) else {
             self.events
                 .push(event(now, f.target.as_deref(), "fault.no-target", &[]));
             return;

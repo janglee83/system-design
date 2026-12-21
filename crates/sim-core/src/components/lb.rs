@@ -1,6 +1,6 @@
 use super::{meta, Capacity, ComponentMeta, ComponentModel, ConfigField, Role};
 use crate::calibration::Calibration;
-use crate::types::{EdgeKind, Node};
+use crate::types::{EdgeKind, FaultKind, Node};
 
 pub struct LoadBalancer;
 
@@ -20,6 +20,7 @@ impl ComponentModel for LoadBalancer {
                 "round-robin",
                 &["round-robin", "least-conn"],
             )],
+            &[FaultKind::LbNodeDown],
         )
     }
     fn capacity_per_instance(&self, _node: &Node, cal: &Calibration) -> Capacity {

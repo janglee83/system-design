@@ -1,6 +1,6 @@
 use super::{meta, num_or_zero, Capacity, ComponentMeta, ComponentModel, ConfigField, Role};
 use crate::calibration::Calibration;
-use crate::types::{EdgeKind, Node};
+use crate::types::{EdgeKind, FaultKind, Node};
 
 /// One primary (takes writes and reads) plus `readReplicas` read-only replicas.
 /// `node.replicas` is ignored for this kind; use `readReplicas`.
@@ -25,6 +25,7 @@ impl ComponentModel for Postgres {
             &[EdgeKind::Db],
             false,
             vec![ConfigField::integer("readReplicas", 0.0, 0.0, 5.0)],
+            &[FaultKind::DbPrimaryDown],
         )
     }
     fn instances(&self, node: &Node) -> u32 {

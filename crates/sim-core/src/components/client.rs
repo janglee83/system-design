@@ -9,7 +9,7 @@ impl ComponentModel for Client {
         "client"
     }
     fn meta(&self) -> ComponentMeta {
-        meta("client", "general", Role::Client, &[], false, vec![])
+        meta("client", "general", Role::Client, &[], false, vec![], &[])
     }
     fn capacity_per_instance(&self, _node: &Node, _cal: &Calibration) -> Capacity {
         Capacity {

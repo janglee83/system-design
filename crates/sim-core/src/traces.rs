@@ -1,26 +1,41 @@
 //! Sampled request traces: every Nth tick one virtual request walks the graph using that
 //! tick's queue state. Uses its own PRNG stream so traffic numbers never depend on sampling.
 
-use crate::components::Role;
-use crate::engine::Engine;
+use crate::components::{Routing, CLASSES, R, S, W};
+use crate::engine::{Engine, StageKind};
 use crate::types::{RequestClass, Trace, TraceAction, TraceOutcome, TraceStep};
+
+fn class_index(c: RequestClass) -> usize {
+    match c {
+        RequestClass::Read => R,
+        RequestClass::Write => W,
+        RequestClass::Static => S,
+    }
+}
 
 impl Engine<'_> {
     pub(crate) fn sample_trace(&mut self) {
         let Some(&client) = self.clients_slice().first() else {
             return;
         };
-        let generated = self.nodes[client].in_read + self.nodes[client].in_write;
+        let inflow = self.nodes[client].inflow;
+        let generated: f64 = inflow[R] + inflow[W] + inflow[S];
         if generated <= 0.0 {
             return;
         }
         let start = self.now_ms;
         let write_ratio = self.input.workload.write_ratio;
-        let class = if self.trace_rng.next_f64() < write_ratio {
+        let mut class = if self.trace_rng.next_f64() < write_ratio {
             RequestClass::Write
         } else {
             RequestClass::Read
         };
+        if class == RequestClass::Read
+            && self.static_share > 0.0
+            && self.trace_rng.next_f64() < self.static_share
+        {
+            class = RequestClass::Static;
+        }
 
         let mut t = start;
         let mut steps = vec![TraceStep {
@@ -30,56 +45,7 @@ impl Engine<'_> {
             wait_ms: 0.0,
             service_ms: 0.0,
         }];
-        let mut current = client;
-        let outcome = loop {
-            let targets = self.targets(current);
-            if targets.is_empty() {
-                break match self.nodes[current].role {
-                    Role::Client | Role::Balancer => TraceOutcome::Unreachable,
-                    Role::Service | Role::Database => TraceOutcome::Delivered,
-                };
-            }
-            let pick = self.trace_rng.next_u32() as usize % targets.len();
-            let (next, kind) = targets[pick];
-            t += self.cal.edge_delay_ms(kind);
-            let n = &self.nodes[next];
-            let (down, reject) = match class {
-                RequestClass::Read => (n.fail_down_r, n.fail_reject_r),
-                RequestClass::Write => (n.fail_down_w, n.fail_reject_w),
-            };
-            let roll_down = self.trace_rng.next_f64();
-            let roll_reject = self.trace_rng.next_f64();
-            if roll_down < down {
-                steps.push(TraceStep {
-                    t_ms: t,
-                    node_id: n.id.clone(),
-                    action: TraceAction::Down,
-                    wait_ms: 0.0,
-                    service_ms: 0.0,
-                });
-                break TraceOutcome::Unreachable;
-            }
-            if roll_reject < reject {
-                steps.push(TraceStep {
-                    t_ms: t,
-                    node_id: n.id.clone(),
-                    action: TraceAction::Reject,
-                    wait_ms: 0.0,
-                    service_ms: 0.0,
-                });
-                break TraceOutcome::Rejected;
-            }
-            let service = (n.lat_ms - n.wait_ms).max(0.0);
-            steps.push(TraceStep {
-                t_ms: t,
-                node_id: n.id.clone(),
-                action: TraceAction::Serve,
-                wait_ms: n.wait_ms,
-                service_ms: service,
-            });
-            t += n.lat_ms;
-            current = next;
-        };
+        let outcome = self.walk(client, class_index(class), &mut t, &mut steps);
 
         let latency = t - start;
         let outcome = if outcome == TraceOutcome::Delivered && latency > self.timeout_ms() {
@@ -96,6 +62,88 @@ impl Engine<'_> {
             outcome,
             steps,
         });
+    }
+
+    /// Walks one request from node `at` through its stages (one target per stage), depth
+    /// first. A node with one stage behaves exactly like the 1a linear walk.
+    fn walk(
+        &mut self,
+        at: usize,
+        k: usize,
+        t: &mut f64,
+        steps: &mut Vec<TraceStep>,
+    ) -> TraceOutcome {
+        debug_assert!(k < CLASSES);
+        let stages = self.stages(at);
+        let hops: Vec<_> = stages.into_iter().filter(|s| s.frac[k] > 0.0).collect();
+        if hops.is_empty() {
+            return match self.nodes[at].routing {
+                Routing::Client | Routing::Split => TraceOutcome::Unreachable,
+                _ => TraceOutcome::Delivered,
+            };
+        }
+        for st in hops {
+            // A stage only part of the class passes (cache misses): roll whether this one does.
+            if st.frac[k] < 1.0 && self.trace_rng.next_f64() >= st.frac[k] {
+                continue;
+            }
+            let pick = if st.targets.windows(2).all(|w| w[0].2 == w[1].2) {
+                self.trace_rng.next_u32() as usize % st.targets.len()
+            } else {
+                let roll = self.trace_rng.next_f64();
+                let mut acc = 0.0;
+                st.targets
+                    .iter()
+                    .position(|&(_, _, w)| {
+                        acc += w;
+                        roll < acc
+                    })
+                    .unwrap_or(st.targets.len() - 1)
+            };
+            let (next, kind, _) = st.targets[pick];
+            *t += self.cal.edge_delay_ms(kind);
+            let n = &self.nodes[next];
+            let (down, reject) = (n.fail_down[k], n.fail_reject[k]);
+            let roll_down = self.trace_rng.next_f64();
+            let roll_reject = self.trace_rng.next_f64();
+            if roll_down < down || roll_reject < reject {
+                let action = if roll_down < down {
+                    TraceAction::Down
+                } else {
+                    TraceAction::Reject
+                };
+                steps.push(TraceStep {
+                    t_ms: *t,
+                    node_id: n.id.clone(),
+                    action,
+                    wait_ms: 0.0,
+                    service_ms: 0.0,
+                });
+                // A failed cache lookup falls through to the next stage.
+                if st.kind == StageKind::Cache {
+                    continue;
+                }
+                return if action == TraceAction::Down {
+                    TraceOutcome::Unreachable
+                } else {
+                    TraceOutcome::Rejected
+                };
+            }
+            let service = (n.lat_ms - n.wait_ms).max(0.0);
+            steps.push(TraceStep {
+                t_ms: *t,
+                node_id: n.id.clone(),
+                action: TraceAction::Serve,
+                wait_ms: n.wait_ms,
+                service_ms: service,
+            });
+            *t += n.lat_ms;
+            let outcome = self.walk(next, k, t, steps);
+            if outcome != TraceOutcome::Delivered {
+                return outcome;
+            }
+        }
+        TraceOutcome::Delivered
     }
 }
 #[cfg(test)]
