@@ -369,3 +369,31 @@ test("the inspector renames and ungroups a selected group", async ({ page }) => 
   await expect(frame).toHaveCount(0);
   await expect(page.getByTestId("node-web-server-1")).toBeVisible();
 });
+
+// QA: clamping 999999999 to 1000000 happened silently in the workload form.
+test("a workload number clamped to its limit shows the hint", async ({ page }) => {
+  await page.goto("/vi/lab?template=webDb");
+  await expect(page.getByTestId("engine-status")).toHaveAttribute("data-status", "ready");
+  const inspector = page.getByRole("complementary", { name: "Thuộc tính" });
+  const rps = inspector.getByRole("spinbutton", { name: "Tổng số yêu cầu mỗi giây" });
+  await rps.fill("999999999");
+  await rps.press("Enter");
+  await expect(rps).toHaveValue("1000000");
+  await expect(inspector.getByRole("status")).toContainText("Đã đặt 1000000, mức lớn nhất cho phép.");
+  // Leaving the field by Tab or by clicking the canvas shows it too.
+  const clients = inspector.getByRole("spinbutton", { name: "Số người dùng khác nhau" });
+  await clients.fill("999999999");
+  await clients.press("Tab");
+  await expect(clients).toHaveValue("10000000");
+  await expect(inspector.getByRole("status").filter({ hasText: "10000000" })).toBeVisible();
+  await rps.fill("888888888");
+  await page.getByTestId("lab-canvas").click({ position: { x: 20, y: 20 } });
+  await expect(rps).toHaveValue("1000000");
+  await expect(inspector.getByText("Đã đặt 1000000, mức lớn nhất cho phép.")).toBeVisible();
+  // Leaving the field by selecting a node swaps the inspector at once: the hint must still be seen.
+  await rps.fill("777777777");
+  await page.getByTestId("node-web-server-1").click();
+  // Shown as a toast in the status strip (a hidden live-region copy exists too, so look for a visible one).
+  const shown = () => page.getByText("Đã đặt 1000000, mức lớn nhất cho phép.").evaluateAll((els) => els.some((e) => e.getClientRects().length > 0));
+  await expect.poll(shown).toBe(true);
+});

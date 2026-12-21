@@ -1,8 +1,12 @@
 "use client";
 import { Minus, Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { toast } from "./toast-store";
 import { cn } from "./cn";
+
+/** The most recent hint any number field gave: only that one may become a toast when its field goes away. */
+let latestHint: object | null = null;
 
 interface Props {
   label: string;
@@ -26,6 +30,25 @@ export function NumberField({ label, value, onChange, min, max, step, integer, u
   const [text, setText] = useState(value === undefined ? "" : String(value));
   // Why the last entry was changed or refused (QA: it used to happen silently).
   const [hint, setHint] = useState<string | null>(null);
+  // Text typed but not committed when the field goes away (a node click swaps the inspector without
+  // blurring the input) is committed then, not dropped; a hint that commit gives would never be seen
+  // inline, so it becomes a toast (QA: the clamp looked silent). So does a hint the blur gave just
+  // before the swap. Only the latest hint of any field, so older ones (already seen) stay quiet.
+  const recent = useRef<{ text: string; at: number } | null>(null);
+  const pending = useRef<() => void>(() => {});
+  useEffect(
+    () => () => {
+      pending.current();
+      const r = recent.current;
+      if (r && r === latestHint && Date.now() - r.at < 1000) toast(`${label}: ${r.text}`, "info");
+    },
+    [label],
+  );
+  const showHint = (text: string | null) => {
+    setHint(text);
+    recent.current = text ? { text, at: Date.now() } : null;
+    if (recent.current) latestHint = recent.current;
+  };
   useEffect(() => setText(value === undefined ? "" : String(value)), [value]);
   const s = step ?? (integer ? 1 : 0.5);
 
@@ -48,14 +71,17 @@ export function NumberField({ label, value, onChange, min, max, step, integer, u
     // Not a number, or a negative number where nothing below zero is allowed: keep the old value.
     if (!Number.isFinite(n) || (n < 0 && min !== undefined && min !== null && min >= 0)) {
       setText(value === undefined ? "" : String(value));
-      setHint(t("invalidNumber", { value: value === undefined ? "—" : String(value) }));
+      showHint(t("invalidNumber", { value: value === undefined ? "—" : String(value) }));
       return;
     }
     const v = clamp(n);
     const rounded = integer ? Math.round(n) : n;
-    setHint(v > rounded ? t("clampedMin", { value: String(v) }) : v < rounded ? t("clampedMax", { value: String(v) }) : null);
+    showHint(v > rounded ? t("clampedMin", { value: String(v) }) : v < rounded ? t("clampedMax", { value: String(v) }) : null);
     setText(String(v));
     if (v !== value) onChange(v);
+  };
+  pending.current = () => {
+    if (text !== (value === undefined ? "" : String(value))) commit(text);
   };
   const bump = (dir: 1 | -1) => commit(String((value ?? min ?? 0) + dir * s));
 

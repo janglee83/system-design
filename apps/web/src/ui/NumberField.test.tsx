@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
 import { NumberField } from "./NumberField";
+import { useToasts } from "./toast-store";
 
 const wrap = (ui: React.ReactNode) => render(<NextIntlClientProvider locale="en" messages={en}>{ui}</NextIntlClientProvider>);
 
@@ -87,6 +88,17 @@ describe("NumberField", () => {
     await userEvent.clear(input);
     await userEvent.type(input, "5{Enter}");
     expect(screen.queryByRole("status")).toBeNull(); // a valid value clears the hint
+  });
+
+  it("commits typed text when the field goes away unblurred, and shows the clamp as a toast (QA)", async () => {
+    const onChange = vi.fn();
+    const view = wrap(<NumberField label="Requests per second" value={1000} onChange={onChange} min={0} max={1_000_000} />);
+    const input = screen.getByRole("spinbutton", { name: "Requests per second" });
+    await userEvent.clear(input);
+    await userEvent.type(input, "999999999"); // no Enter, no blur: a node click does not blur
+    view.unmount();
+    expect(onChange).toHaveBeenLastCalledWith(1_000_000);
+    expect(useToasts.getState().toasts.map((t) => t.message)).toContain("Requests per second: Set to 1000000, the largest allowed.");
   });
 });
 
