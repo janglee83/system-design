@@ -1,0 +1,5 @@
+{"graph":{"nodes":[{"id":"users","kind":"client"},{"id":"web","kind":"web-server","replicas":2,"config":{"rpsPerInstance":3000,"serviceMs":9,"costPerMonth":40}},{"id":"pg","kind":"postgres"}],
+"edges":[{"id":"e1","from":"users","to":"web","kind":"http"},{"id":"e2","from":"web","to":"pg","kind":"db"}]},
+"workload":{"baseRps":7000,"arrivals":"uniform","trafficEndMs":8000,"writeRatio":0.5},
+"calibration":{"pgQpsPerInstance":4000,"edgeDelayDbMs":3,"pgMaxUtilizationForLatency":0.9},
+"durationMs":10000,"seed":3}

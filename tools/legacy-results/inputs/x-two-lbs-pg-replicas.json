@@ -1,0 +1,5 @@
+{"graph":{"nodes":[{"id":"users","kind":"client"},{"id":"lb-1","kind":"lb","replicas":2,"config":{"algorithm":"least-conn"}},{"id":"lb-2","kind":"lb"},{"id":"web-a","kind":"web-server","replicas":3,"config":{"cpu":2,"memoryGb":4}},{"id":"web-b","kind":"web-server","replicas":1},{"id":"pg","kind":"postgres","config":{"readReplicas":2}}],
+"edges":[{"id":"e1","from":"users","to":"lb-1","kind":"http"},{"id":"e2","from":"users","to":"lb-2","kind":"http"},{"id":"e3","from":"lb-1","to":"web-a","kind":"http"},{"id":"e4","from":"lb-1","to":"web-b","kind":"http"},{"id":"e5","from":"lb-2","to":"web-a","kind":"http"},{"id":"e6","from":"web-a","to":"pg","kind":"db"},{"id":"e7","from":"web-b","to":"pg","kind":"db"}]},
+"workload":{"baseRps":12000,"writeRatio":0.3,"clientTimeoutMs":400,"surge":{"factor":2.5,"atMs":2000,"durationMs":3000}},
+"faults":[{"kind":"instance-down","target":"web-a","atMs":4000},{"kind":"db-primary-down","atMs":5000},{"kind":"lb-node-down","target":"lb-1","atMs":6000},{"kind":"traffic-surge-3x","atMs":7000}],
+"durationMs":12000,"seed":42}
