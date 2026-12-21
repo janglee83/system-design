@@ -22,6 +22,28 @@ Internal learning platform for system design. All commands run inside the dev co
 | `./dev pnpm test:web` | App lint, typecheck, production build and Playwright e2e + axe |
 | `./dev pnpm --filter @sd/web test` | App unit tests only |
 
+## App
+
+The Lab, Learn and Challenges pages live in `apps/web` (Next.js). The simulation runs in a web
+worker on the same engine as the CLI, compiled to WebAssembly.
+
+- **Run it:** `docker compose up web`, then open http://localhost:3000 (Vietnamese by default;
+  English at `/en`).
+- **Test it:** `./dev pnpm test:web` runs lint, typecheck, the production build (with the e2e engine
+  hook, `NEXT_PUBLIC_E2E=1`) and the Playwright suite: functional journeys, axe accessibility checks,
+  visual baselines and performance budgets. Unit tests alone: `./dev pnpm --filter @sd/web test`.
+- **When an e2e test fails:** the HTML report is in `apps/web/playwright-report/` (open
+  `index.html`); traces of failed tests are in `apps/web/test-results/`.
+- **Visual baselines** (`apps/web/e2e/visual.spec.ts`) run only inside the dev container and are kept
+  per CPU architecture in `apps/web/e2e/__screenshots__/<arch>/` (`arm64` for a Mac's container, `x64`
+  for CI). Update them only on purpose, and say why in the commit message:
+  `./dev sh -c 'cd apps/web && NEXT_PUBLIC_E2E=1 pnpm build && pnpm exec playwright test e2e/visual.spec.ts --update-snapshots'`.
+  For the other architecture, run the same command in an amd64 (or arm64) build of the dev image.
+- **Performance:** budgets are asserted by `apps/web/e2e/perf.spec.ts`; the measured numbers are in
+  `docs/perf/lab.md`.
+- **What sub-project 3 delivers**, row by row, and what it defers: `docs/feature-parity.md`, section
+  "Sub-project 3 delivery".
+
 ## Layout
 
 - `crates/sim-core` — the engine (pure Rust)
