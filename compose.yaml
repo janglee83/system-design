@@ -3,6 +3,9 @@ services:
     build: .
     image: system-design-dev:2
     working_dir: /work
+    environment:
+      # Visual baselines (apps/web/e2e/visual.spec.ts) run only inside this container.
+      SD_E2E_CONTAINER: "1"
     volumes:
       - .:/work
       - cargo-target:/work/target

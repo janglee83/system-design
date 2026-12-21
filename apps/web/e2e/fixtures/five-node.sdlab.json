@@ -1,0 +1,27 @@
+{
+  "designFormatVersion": 1,
+  "engineVersion": "0.1.0",
+  "name": "Visual baseline",
+  "nodes": [
+    { "id": "client-1", "kind": "client", "label": "", "replicas": 1, "config": {}, "position": { "x": 64, "y": 192 }, "groupId": null },
+    { "id": "lb-1", "kind": "lb", "label": "", "replicas": 2, "config": {}, "position": { "x": 336, "y": 192 }, "groupId": null },
+    { "id": "web-server-1", "kind": "web-server", "label": "", "replicas": 2, "config": { "cpu": 2 }, "position": { "x": 608, "y": 112 }, "groupId": "g1" },
+    { "id": "web-server-2", "kind": "web-server", "label": "API", "replicas": 1, "config": {}, "position": { "x": 608, "y": 272 }, "groupId": "g1" },
+    { "id": "postgres-1", "kind": "postgres", "label": "", "replicas": 1, "config": { "readReplicas": 1 }, "position": { "x": 880, "y": 192 }, "groupId": null }
+  ],
+  "edges": [
+    { "id": "e1", "from": "client-1", "to": "lb-1", "kind": "http" },
+    { "id": "e2", "from": "lb-1", "to": "web-server-1", "kind": "http" },
+    { "id": "e3", "from": "lb-1", "to": "web-server-2", "kind": "http" },
+    { "id": "e4", "from": "web-server-1", "to": "postgres-1", "kind": "db" },
+    { "id": "e5", "from": "web-server-2", "to": "postgres-1", "kind": "db" }
+  ],
+  "groups": [{ "id": "g1", "label": "App tier", "position": { "x": 576, "y": 64 }, "size": { "width": 236, "height": 388 } }],
+  "workload": { "profile": "mixed", "baseRps": 6000, "writeRatio": 0.2, "clients": 5000, "clientTimeoutMs": 1000, "surge": { "factor": 3, "atMs": 4000, "durationMs": 3000 }, "params": {} },
+  "faults": [{ "kind": "instance-down", "target": "web-server-2", "atMs": 6000 }],
+  "calibration": {},
+  "durationMs": 10000,
+  "seed": 1,
+  "locked": [],
+  "challenge": null
+}

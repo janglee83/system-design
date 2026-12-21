@@ -139,3 +139,14 @@ export async function tabTo(page: Page, name: string) {
   }
   throw new Error(`could not reach "${name}" with Tab`);
 }
+
+/** Imports a committed fixture design (e2e/fixtures) through Design → Import… in the English Lab. */
+export async function importFixture(page: Page, file: string) {
+  await page.getByRole("button", { name: "Design", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Import…" }).click();
+  await (await chooser).setFiles(new URL(`./fixtures/${file}`, import.meta.url).pathname);
+  await expect(page.getByTestId("node-client-1")).toBeVisible();
+  // Live validation of the imported design has finished (Run is enabled only then).
+  await expect(page.getByTestId("problems")).toHaveText("No problems");
+}

@@ -13,7 +13,9 @@ export default defineConfig({
   // The screenshot sweep (Task 35a) runs only on demand: playwright test --grep @sweep.
   grepInvert: process.env.SWEEP ? undefined : /@sweep/,
   reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
-  snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
+  // One baseline set per CPU architecture: Chromium draws text slightly differently on arm64 (a Mac's
+  // dev container) and x64 (CI), more than the pixel tolerance allows.
+  snapshotPathTemplate: `{testDir}/__screenshots__/${process.arch}/{testFilePath}/{arg}{ext}`,
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     trace: "retain-on-failure",

@@ -19,9 +19,11 @@ import { useRunBlock } from "./use-run-block";
 export function RunButton({ onRun }: { onRun: () => void }) {
   const status = useRuns((s) => s.status);
   const currentId = useRuns((s) => s.currentId);
+  // How long the current run took in the worker: read by the performance budget (Task 36).
+  const elapsed = useRuns((s) => s.runs.find((r) => r.id === s.currentId)?.elapsedMs);
   const running = status === "running";
   return (
-    <div data-testid="run-bar" data-tour="run" data-status={status} data-run-id={currentId ?? ""} className="flex h-9 w-[264px] items-center justify-end gap-2">
+    <div data-testid="run-bar" data-tour="run" data-status={status} data-run-id={currentId ?? ""} data-elapsed-ms={elapsed === undefined ? "" : elapsed.toFixed(2)} className="flex h-9 w-[264px] items-center justify-end gap-2">
       {running ? <Progress /> : <Split onRun={onRun} />}
     </div>
   );

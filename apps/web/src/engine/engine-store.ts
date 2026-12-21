@@ -47,6 +47,8 @@ export function createEngineStore(makeClient: () => EngineClient) {
         ]);
         if (gen !== generation) return; // superseded by a retry, or stopped
         set({ status: "ready", info: { version, components, calibration, capabilities } });
+        // The first time the engine is ready in this page: read by the performance budget (Task 36).
+        if (typeof performance !== "undefined" && performance.getEntriesByName?.("sd-engine-ready").length === 0) performance.mark("sd-engine-ready");
       } catch (e) {
         if (gen !== generation) return; // superseded or stopped: not an engine failure
         const message = e instanceof EngineRequestError ? e.error.kind : e instanceof Error ? e.message : String(e);
