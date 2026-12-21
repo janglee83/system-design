@@ -1,0 +1,691 @@
+{
+  "designFormatVersion": 1,
+  "engineVersion": "0.1.0",
+  "name": "Thirty components",
+  "nodes": [
+    {
+      "id": "client-1",
+      "kind": "client",
+      "label": "",
+      "replicas": 1,
+      "config": {},
+      "position": {
+        "x": 64,
+        "y": 704
+      },
+      "groupId": null
+    },
+    {
+      "id": "lb-1",
+      "kind": "lb",
+      "label": "",
+      "replicas": 1,
+      "config": {},
+      "position": {
+        "x": 336,
+        "y": 352
+      },
+      "groupId": null
+    },
+    {
+      "id": "lb-2",
+      "kind": "lb",
+      "label": "",
+      "replicas": 1,
+      "config": {},
+      "position": {
+        "x": 336,
+        "y": 1056
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-1",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 64
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-2",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 240
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-3",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 416
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-4",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 592
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-5",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 768
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-6",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 944
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-7",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 1120
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-8",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 1296
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-9",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 1472
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-10",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 1648
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-11",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 1824
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-12",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2000
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-13",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2176
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-14",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2352
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-15",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2528
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-16",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2704
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-17",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 2880
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-18",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 3056
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-19",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 3232
+      },
+      "groupId": null
+    },
+    {
+      "id": "web-server-20",
+      "kind": "web-server",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "cpu": 2
+      },
+      "position": {
+        "x": 608,
+        "y": 3408
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-1",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 64
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-2",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 544
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-3",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 1024
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-4",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 1504
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-5",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 1984
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-6",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 2464
+      },
+      "groupId": null
+    },
+    {
+      "id": "postgres-7",
+      "kind": "postgres",
+      "label": "",
+      "replicas": 1,
+      "config": {
+        "readReplicas": 1
+      },
+      "position": {
+        "x": 880,
+        "y": 2944
+      },
+      "groupId": null
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "client-1",
+      "to": "lb-1",
+      "kind": "http"
+    },
+    {
+      "id": "e2",
+      "from": "client-1",
+      "to": "lb-2",
+      "kind": "http"
+    },
+    {
+      "id": "e3",
+      "from": "lb-1",
+      "to": "web-server-1",
+      "kind": "http"
+    },
+    {
+      "id": "e4",
+      "from": "lb-1",
+      "to": "web-server-2",
+      "kind": "http"
+    },
+    {
+      "id": "e5",
+      "from": "lb-1",
+      "to": "web-server-3",
+      "kind": "http"
+    },
+    {
+      "id": "e6",
+      "from": "lb-1",
+      "to": "web-server-4",
+      "kind": "http"
+    },
+    {
+      "id": "e7",
+      "from": "lb-1",
+      "to": "web-server-5",
+      "kind": "http"
+    },
+    {
+      "id": "e8",
+      "from": "lb-1",
+      "to": "web-server-6",
+      "kind": "http"
+    },
+    {
+      "id": "e9",
+      "from": "lb-1",
+      "to": "web-server-7",
+      "kind": "http"
+    },
+    {
+      "id": "e10",
+      "from": "lb-1",
+      "to": "web-server-8",
+      "kind": "http"
+    },
+    {
+      "id": "e11",
+      "from": "lb-1",
+      "to": "web-server-9",
+      "kind": "http"
+    },
+    {
+      "id": "e12",
+      "from": "lb-1",
+      "to": "web-server-10",
+      "kind": "http"
+    },
+    {
+      "id": "e13",
+      "from": "lb-2",
+      "to": "web-server-11",
+      "kind": "http"
+    },
+    {
+      "id": "e14",
+      "from": "lb-2",
+      "to": "web-server-12",
+      "kind": "http"
+    },
+    {
+      "id": "e15",
+      "from": "lb-2",
+      "to": "web-server-13",
+      "kind": "http"
+    },
+    {
+      "id": "e16",
+      "from": "lb-2",
+      "to": "web-server-14",
+      "kind": "http"
+    },
+    {
+      "id": "e17",
+      "from": "lb-2",
+      "to": "web-server-15",
+      "kind": "http"
+    },
+    {
+      "id": "e18",
+      "from": "lb-2",
+      "to": "web-server-16",
+      "kind": "http"
+    },
+    {
+      "id": "e19",
+      "from": "lb-2",
+      "to": "web-server-17",
+      "kind": "http"
+    },
+    {
+      "id": "e20",
+      "from": "lb-2",
+      "to": "web-server-18",
+      "kind": "http"
+    },
+    {
+      "id": "e21",
+      "from": "lb-2",
+      "to": "web-server-19",
+      "kind": "http"
+    },
+    {
+      "id": "e22",
+      "from": "lb-2",
+      "to": "web-server-20",
+      "kind": "http"
+    },
+    {
+      "id": "e23",
+      "from": "web-server-1",
+      "to": "postgres-1",
+      "kind": "db"
+    },
+    {
+      "id": "e24",
+      "from": "web-server-2",
+      "to": "postgres-2",
+      "kind": "db"
+    },
+    {
+      "id": "e25",
+      "from": "web-server-3",
+      "to": "postgres-3",
+      "kind": "db"
+    },
+    {
+      "id": "e26",
+      "from": "web-server-4",
+      "to": "postgres-4",
+      "kind": "db"
+    },
+    {
+      "id": "e27",
+      "from": "web-server-5",
+      "to": "postgres-5",
+      "kind": "db"
+    },
+    {
+      "id": "e28",
+      "from": "web-server-6",
+      "to": "postgres-6",
+      "kind": "db"
+    },
+    {
+      "id": "e29",
+      "from": "web-server-7",
+      "to": "postgres-7",
+      "kind": "db"
+    },
+    {
+      "id": "e30",
+      "from": "web-server-8",
+      "to": "postgres-1",
+      "kind": "db"
+    },
+    {
+      "id": "e31",
+      "from": "web-server-9",
+      "to": "postgres-2",
+      "kind": "db"
+    },
+    {
+      "id": "e32",
+      "from": "web-server-10",
+      "to": "postgres-3",
+      "kind": "db"
+    },
+    {
+      "id": "e33",
+      "from": "web-server-11",
+      "to": "postgres-4",
+      "kind": "db"
+    },
+    {
+      "id": "e34",
+      "from": "web-server-12",
+      "to": "postgres-5",
+      "kind": "db"
+    },
+    {
+      "id": "e35",
+      "from": "web-server-13",
+      "to": "postgres-6",
+      "kind": "db"
+    },
+    {
+      "id": "e36",
+      "from": "web-server-14",
+      "to": "postgres-7",
+      "kind": "db"
+    },
+    {
+      "id": "e37",
+      "from": "web-server-15",
+      "to": "postgres-1",
+      "kind": "db"
+    },
+    {
+      "id": "e38",
+      "from": "web-server-16",
+      "to": "postgres-2",
+      "kind": "db"
+    },
+    {
+      "id": "e39",
+      "from": "web-server-17",
+      "to": "postgres-3",
+      "kind": "db"
+    },
+    {
+      "id": "e40",
+      "from": "web-server-18",
+      "to": "postgres-4",
+      "kind": "db"
+    },
+    {
+      "id": "e41",
+      "from": "web-server-19",
+      "to": "postgres-5",
+      "kind": "db"
+    },
+    {
+      "id": "e42",
+      "from": "web-server-20",
+      "to": "postgres-6",
+      "kind": "db"
+    }
+  ],
+  "groups": [],
+  "workload": {
+    "profile": "mixed",
+    "baseRps": 40000,
+    "writeRatio": 0.2,
+    "clients": 20000,
+    "clientTimeoutMs": 1000,
+    "surge": null,
+    "params": {}
+  },
+  "faults": [],
+  "calibration": {},
+  "durationMs": 10000,
+  "seed": 1,
+  "locked": [],
+  "challenge": null
+}

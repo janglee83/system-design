@@ -1,8 +1,11 @@
 services:
   dev:
     build: .
-    image: system-design-dev:1
+    image: system-design-dev:2
     working_dir: /work
+    environment:
+      # Visual baselines (apps/web/e2e/visual.spec.ts) run only inside this container.
+      SD_E2E_CONTAINER: "1"
     volumes:
       - .:/work
       - cargo-target:/work/target
@@ -11,7 +14,17 @@ services:
       - node-modules-root:/work/node_modules
       - node-modules-sim:/work/packages/sim/node_modules
       - node-modules-content:/work/packages/content/node_modules
+      - node-modules-web:/work/apps/web/node_modules
+      - web-next:/work/apps/web/.next
       - pnpm-store:/pnpm-store
+  web:
+    extends:
+      service: dev
+    command: ["pnpm", "--filter", "@sd/web", "dev"]
+    # `next dev -H 0.0.0.0` listens on every interface inside the container only; the host side
+    # is bound to 127.0.0.1, so the dev server is never reachable from the network.
+    ports:
+      - "127.0.0.1:3000:3000"
 
 volumes:
   cargo-target:
@@ -20,4 +33,6 @@ volumes:
   node-modules-root:
   node-modules-sim:
   node-modules-content:
+  node-modules-web:
+  web-next:
   pnpm-store:
