@@ -126,6 +126,21 @@ impl Engine<'_> {
             FaultKind::LbNodeDown => "lb.node-down",
             FaultKind::CacheDown => "cache.down",
             FaultKind::KvNodeDown => "kv.node-down",
+            FaultKind::BrokerDown => {
+                if n.instances_up == 0 && n.queue > 0.0 {
+                    // The last broker took its backlog with it.
+                    let lost = n.queue;
+                    n.lost_messages += lost;
+                    n.queue = 0.0;
+                    self.events.push(event(
+                        now,
+                        Some(&n.id),
+                        "queue.backlog-lost",
+                        &[("messages", lost)],
+                    ));
+                }
+                "broker.down"
+            }
             FaultKind::DbPrimaryDown => {
                 n.primary_up = false;
                 self.events.push(event(
@@ -265,7 +280,7 @@ mod tests {
     #[test]
     fn unsupported_kinds_are_reported_not_applied() {
         let mut i = input(web_tier(2, 2), 1_000.0);
-        i.faults = vec![fault(FaultKind::BrokerDown, None, 1_000)];
+        i.faults = vec![fault(FaultKind::ObjectStorageDown, None, 1_000)];
         let r = simulate(&i).unwrap();
         assert!(codes(&r).contains(&"fault.unsupported"));
         assert!(r.metrics.availability > 0.999);

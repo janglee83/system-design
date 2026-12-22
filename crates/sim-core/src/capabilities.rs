@@ -12,6 +12,7 @@ pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::CacheDown,
     FaultKind::DbPrimaryDown,
     FaultKind::KvNodeDown,
+    FaultKind::BrokerDown,
 ];
 
 /// Metric keys (as in `grade::metric_value`) every run reports. The optional metrics
@@ -37,7 +38,7 @@ pub const MEASURED_METRICS: [&str; 16] = [
 
 /// Metric keys the engine measures when the design uses the feature behind them; `null`
 /// otherwise (plan 1b R4).
-pub const CONDITIONAL_METRICS: &[&str] = &["cacheHitRatio"];
+pub const CONDITIONAL_METRICS: &[&str] = &["cacheHitRatio", "lostMessages", "peakQueueDepth"];
 
 /// `workload.params` keys the engine reads.
 pub const WORKLOAD_PARAMS: &[&str] = &[];
@@ -49,7 +50,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 31] = [
+pub const CALIBRATION_FIELDS: [&str; 37] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -76,11 +77,17 @@ pub const CALIBRATION_FIELDS: [&str; 31] = [
     "pgQpsPerInstance",
     "pgQueueSeconds",
     "pgServiceMs",
+    "queueCostPerInstance",
+    "queueRpsPerInstance",
+    "queueServiceMs",
     "webCostPerExtraVcpu",
     "webCostPerVcpu",
     "webQueuePerGb",
     "webRpsPerVcpu",
     "webServiceMs",
+    "workerJobsPerVcpu",
+    "workerQueueSeconds",
+    "workerServiceMs",
 ];
 
 /// Everything this engine build reads, for telling "not built yet" from "broken".

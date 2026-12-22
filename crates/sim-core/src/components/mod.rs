@@ -7,9 +7,11 @@ mod client;
 mod kv_store;
 mod lb;
 pub mod postgres;
+mod queue;
 mod serve;
 mod state;
 mod web_server;
+mod worker;
 
 pub use serve::serve_queue;
 pub use state::{NodeState, StepCtx, CLASSES, R, S, W};
@@ -197,14 +199,16 @@ pub trait ComponentModel: Sync {
 }
 
 /// Sorted by kind so listings are stable.
-static REGISTRY: [&dyn ComponentModel; 7] = [
+static REGISTRY: [&dyn ComponentModel; 9] = [
     &client::Client,
     &kv_store::KvStore,
     &lb::LoadBalancer,
     &cache::MEMCACHED,
     &postgres::Postgres,
+    &queue::Queue,
     &cache::REDIS,
     &web_server::WebServer,
+    &worker::Worker,
 ];
 
 pub fn get(kind: &str) -> Option<&'static dyn ComponentModel> {
@@ -324,8 +328,10 @@ mod tests {
                 "lb",
                 "memcached",
                 "postgres",
+                "queue",
                 "redis",
-                "web-server"
+                "web-server",
+                "worker"
             ]
         );
         assert!(get("nope").is_none());

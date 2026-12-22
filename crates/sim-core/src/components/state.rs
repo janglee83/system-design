@@ -44,6 +44,8 @@ pub struct NodeState {
     /// Caches only: hit ratio with every instance up, and whether keys are sharded (R7).
     pub(crate) base_hit: f64,
     pub(crate) sharded: bool,
+    /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
+    pub(crate) lost_messages: f64,
 }
 
 impl NodeState {

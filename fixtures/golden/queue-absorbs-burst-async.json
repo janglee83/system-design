@@ -1,0 +1,71 @@
+{
+  "id": "queue-absorbs-burst-async",
+  "description": "The same burst through a queue: the web tier answers once the job is queued, the backlog grows and drains afterwards, nothing is rejected.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "jobs",
+          "kind": "queue"
+        },
+        {
+          "id": "worker",
+          "kind": "worker"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-web",
+          "from": "users",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-jobs",
+          "from": "web",
+          "to": "jobs",
+          "kind": "msg"
+        },
+        {
+          "id": "jobs-worker",
+          "from": "jobs",
+          "to": "worker",
+          "kind": "msg"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "jobs",
+      "baseRps": 150,
+      "writeRatio": 1,
+      "arrivals": "uniform",
+      "surge": {
+        "factor": 4,
+        "atMs": 2000,
+        "durationMs": 2000
+      }
+    },
+    "faults": [],
+    "seed": 7
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.999
+    },
+    "peakQueueDepth": {
+      ">=": 500
+    },
+    "requestsRejected": {
+      "==": 0
+    }
+  }
+}

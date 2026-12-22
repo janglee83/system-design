@@ -14,8 +14,10 @@ expression: a
         "lb",
         "memcached",
         "postgres",
+        "queue",
         "redis",
-        "web-server"
+        "web-server",
+        "worker"
       ],
       "faults": [
         "traffic-surge-3x",
@@ -23,6 +25,7 @@ expression: a
         "lb-node-down",
         "cache-down",
         "db-primary-down",
+        "broker-down",
         "kv-node-down"
       ],
       "metrics": [
@@ -31,11 +34,13 @@ expression: a
         "cacheOps",
         "costPerMonth",
         "exposedBackends",
+        "lostMessages",
         "p50",
         "p95",
         "p99",
         "peakBusy",
         "peakDbConnections",
+        "peakQueueDepth",
         "requestsOk",
         "requestsRejected",
         "requestsTimedOut",

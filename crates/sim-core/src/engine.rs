@@ -45,6 +45,7 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         overload_reported: false,
         base_hit: 0.0,
         sharded: false,
+        lost_messages: 0.0,
     }
 }
 
@@ -111,6 +112,7 @@ pub(crate) struct Engine<'a> {
     /// Share of reads that are static (workload.params.staticShare, plan 1b R9).
     pub(crate) static_share: f64,
     cache_ops: f64,
+    peak_queue_depth: f64,
     cache_lookups: f64,
     cache_hits: f64,
 }
@@ -240,6 +242,7 @@ impl<'a> Engine<'a> {
             peak_db_connections: 0.0,
             static_share,
             cache_ops: 0.0,
+            peak_queue_depth: 0.0,
             cache_lookups: 0.0,
             cache_hits: 0.0,
         }
@@ -444,7 +447,39 @@ impl<'a> Engine<'a> {
         self.models[i].step(n, &mut ctx);
     }
 
+    /// Queues hand their backlog to their consumers, at most each consumer's free capacity
+    /// this tick, split in proportion to it (plan 1b R8). Messages travel as writes.
+    fn drain_queue(&mut self, i: usize) {
+        let children = self.nodes[i].children.clone();
+        let free: Vec<f64> = children
+            .iter()
+            .map(|&(c, _)| {
+                let ch = &self.nodes[c];
+                let per_tick = ch.cap.rps * f64::from(ch.instances_up) * TICK_MS / 1000.0;
+                (per_tick - ch.queue).max(0.0)
+            })
+            .collect();
+        let total: f64 = free.iter().sum();
+        let drain = self.nodes[i].queue.min(total);
+        if drain <= 0.0 {
+            return;
+        }
+        self.nodes[i].queue -= drain;
+        self.nodes[i].served[W] = drain;
+        for (&(c, _), f) in children.iter().zip(&free) {
+            self.nodes[c].inflow[W] += drain * f / total;
+        }
+    }
+
     fn forward(&mut self, i: usize) {
+        if self.nodes[i].routing == Routing::Queue {
+            if self.nodes[i].instances_up > 0 {
+                self.drain_queue(i);
+            }
+            let depth = self.nodes[i].queue;
+            self.peak_queue_depth = self.peak_queue_depth.max(depth);
+            return;
+        }
         let stages = self.stages(i);
         let served = self.nodes[i].served;
         for st in &stages {
@@ -622,6 +657,7 @@ impl<'a> Engine<'a> {
             .filter(|&&(target, _)| !self.nodes[target].is_entry)
             .count() as u32;
         let cost_per_month = self.nodes.iter().map(|n| n.cost).sum();
+        let has_queue = self.nodes.iter().any(|n| n.role == Role::Queue);
 
         let metrics = Metrics {
             p50: self.hist.percentile(0.50),
@@ -641,6 +677,14 @@ impl<'a> Engine<'a> {
                 } else {
                     0.0
                 }
+            }),
+            peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
+            lost_messages: has_queue.then(|| {
+                self.nodes
+                    .iter()
+                    .filter(|n| n.role == Role::Queue)
+                    .map(|n| n.lost_messages)
+                    .sum()
             }),
             requests_total: t.total,
             requests_ok: t.ok,

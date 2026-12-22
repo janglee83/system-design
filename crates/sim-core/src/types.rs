@@ -239,6 +239,12 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_service_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_queue_seconds: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_cost_per_node: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub queue_rps_per_instance: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub queue_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub queue_cost_per_instance: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub worker_jobs_per_vcpu: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub worker_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub worker_queue_seconds: Option<f64>,
 }
 }
 

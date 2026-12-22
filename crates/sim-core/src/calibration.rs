@@ -48,6 +48,12 @@ pub struct Calibration {
     pub kv_service_ms: f64,
     pub kv_queue_seconds: f64,
     pub kv_cost_per_node: f64,
+    pub queue_rps_per_instance: f64,
+    pub queue_service_ms: f64,
+    pub queue_cost_per_instance: f64,
+    pub worker_jobs_per_vcpu: f64,
+    pub worker_service_ms: f64,
+    pub worker_queue_seconds: f64,
 }
 
 impl Default for Calibration {
@@ -120,6 +126,18 @@ impl Default for Calibration {
             kv_queue_seconds: 0.2,
             // Monthly price of one key-value node.
             kv_cost_per_node: 60.0,
+            // Messages per second one broker instance accepts. Teaching estimate for a single-node broker.
+            queue_rps_per_instance: 50_000.0,
+            // Time to accept (enqueue and acknowledge) one message: what the publisher waits for.
+            queue_service_ms: 2.0,
+            // Monthly price of one broker instance.
+            queue_cost_per_instance: 15.0,
+            // Background jobs per second one worker vCPU finishes (jobs are heavier than web requests).
+            worker_jobs_per_vcpu: 200.0,
+            // Time of one background job on an idle worker.
+            worker_service_ms: 50.0,
+            // Seconds of jobs a worker holds locally (prefetched or waiting) before it refuses more.
+            worker_queue_seconds: 0.1,
         }
     }
 }
@@ -169,6 +187,12 @@ impl Calibration {
                 kv_service_ms,
                 kv_queue_seconds,
                 kv_cost_per_node,
+                queue_rps_per_instance,
+                queue_service_ms,
+                queue_cost_per_instance,
+                worker_jobs_per_vcpu,
+                worker_service_ms,
+                worker_queue_seconds,
             );
         }
         c
@@ -197,6 +221,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("cacheItemsPerGb", o.cache_items_per_gb),
         ("cacheKeySpace", o.cache_key_space),
         ("kvOpsPerNode", o.kv_ops_per_node),
+        ("queueRpsPerInstance", o.queue_rps_per_instance),
+        ("workerJobsPerVcpu", o.worker_jobs_per_vcpu),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -220,6 +246,10 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("kvServiceMs", o.kv_service_ms),
         ("kvQueueSeconds", o.kv_queue_seconds),
         ("kvCostPerNode", o.kv_cost_per_node),
+        ("queueServiceMs", o.queue_service_ms),
+        ("queueCostPerInstance", o.queue_cost_per_instance),
+        ("workerServiceMs", o.worker_service_ms),
+        ("workerQueueSeconds", o.worker_queue_seconds),
     ];
     let unit_open = [
         (
