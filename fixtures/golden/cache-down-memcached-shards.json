@@ -1,0 +1,86 @@
+{
+  "id": "cache-down-memcached-shards",
+  "description": "Memcached with 4 shards loses one: keys on that shard miss, so the hit ratio falls by about a quarter after 3 s.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        },
+        {
+          "id": "cache",
+          "kind": "memcached",
+          "replicas": 4
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        },
+        {
+          "id": "web-cache",
+          "from": "web",
+          "to": "cache",
+          "kind": "cache"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 4500,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "cache-down",
+        "target": "cache",
+        "atMs": 3000
+      }
+    ],
+    "seed": 5
+  },
+  "expect": {
+    "peakDbConnections": {
+      ">=": 6,
+      "<=": 20
+    },
+    "cacheHitRatio": {
+      ">=": 0.6,
+      "<=": 0.78
+    }
+  },
+  "expectEvents": [
+    "cache.down"
+  ]
+}

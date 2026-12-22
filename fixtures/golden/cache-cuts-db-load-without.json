@@ -1,0 +1,67 @@
+{
+  "id": "cache-cuts-db-load-without",
+  "description": "Read-heavy traffic straight to one PostgreSQL instance: the database runs near its limit.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 4500,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [],
+    "seed": 5
+  },
+  "expect": {
+    "peakDbConnections": {
+      ">=": 100
+    },
+    "p50": {
+      ">=": 25
+    },
+    "availability": {
+      ">=": 0.999
+    }
+  }
+}

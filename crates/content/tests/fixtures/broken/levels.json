@@ -5,7 +5,7 @@
   "engine": {
     "planned": {
       "components": [
-        "redis"
+        "search"
       ],
       "faults": [
         "instance-slow"

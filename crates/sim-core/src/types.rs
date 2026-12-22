@@ -228,6 +228,17 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub edge_delay_db_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub edge_delay_cache_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub edge_delay_msg_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_ops_per_instance: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_queue_seconds: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_items_per_gb: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_key_space: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_key_skew: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cache_cost_per_gb: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_ops_per_node: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_queue_seconds: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub kv_cost_per_node: Option<f64>,
 }
 }
 

@@ -10,18 +10,24 @@ expression: a
     "available": {
       "components": [
         "client",
+        "kv-store",
         "lb",
+        "memcached",
         "postgres",
+        "redis",
         "web-server"
       ],
       "faults": [
         "traffic-surge-3x",
         "instance-down",
         "lb-node-down",
-        "db-primary-down"
+        "cache-down",
+        "db-primary-down",
+        "kv-node-down"
       ],
       "metrics": [
         "availability",
+        "cacheHitRatio",
         "cacheOps",
         "costPerMonth",
         "exposedBackends",
@@ -41,7 +47,7 @@ expression: a
     },
     "planned": {
       "components": [
-        "redis"
+        "search"
       ],
       "faults": [
         "instance-slow"
@@ -184,7 +190,7 @@ expression: a
             "needs": {
               "components": [
                 "client",
-                "redis"
+                "search"
               ],
               "faults": [],
               "dynamic": [],
@@ -194,7 +200,7 @@ expression: a
               "metrics": []
             },
             "missing": [
-              "component:redis"
+              "component:search"
             ],
             "readiness": "planned"
           },

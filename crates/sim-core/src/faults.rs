@@ -1,5 +1,6 @@
 //! Fault injection. Faults fire at the first tick whose start time is >= atMs.
 
+use crate::capabilities::SUPPORTED_FAULTS;
 use crate::components::Role;
 use crate::engine::Engine;
 use crate::types::{Fault, FaultKind, SimEvent};
@@ -93,48 +94,38 @@ impl Engine<'_> {
 
     fn apply_fault(&mut self, f: &Fault) {
         let now = self.now_ms;
-        let failover_ms = self.cal.pg_failover_ms;
-        match f.kind {
-            FaultKind::TrafficSurge3x => {
-                self.rate_multiplier *= 3.0;
-                self.events
-                    .push(event(now, None, "fault.traffic-surge", &[("factor", 3.0)]));
-                return;
-            }
-            FaultKind::InstanceDown | FaultKind::LbNodeDown | FaultKind::DbPrimaryDown => {}
-            _ => {
-                self.events
-                    .push(event(now, f.target.as_deref(), "fault.unsupported", &[]));
-                return;
-            }
+        if f.kind == FaultKind::TrafficSurge3x {
+            self.rate_multiplier *= 3.0;
+            self.events
+                .push(event(now, None, "fault.traffic-surge", &[("factor", 3.0)]));
+            return;
         }
-
+        if !SUPPORTED_FAULTS.contains(&f.kind) {
+            self.events
+                .push(event(now, f.target.as_deref(), "fault.unsupported", &[]));
+            return;
+        }
         let Some(i) = self.pick_target(f) else {
             self.events
                 .push(event(now, f.target.as_deref(), "fault.no-target", &[]));
             return;
         };
+        self.hit(i, f.kind);
+    }
 
+    /// Applies a node fault to node `i` (already checked to be a valid target).
+    fn hit(&mut self, i: usize, kind: FaultKind) {
+        let now = self.now_ms;
+        let failover_ms = self.cal.pg_failover_ms;
         let n = &mut self.nodes[i];
+        // Every kind below loses one instance.
         n.instances_up -= 1;
         let remaining = f64::from(n.instances_up);
-        match f.kind {
-            FaultKind::InstanceDown => {
-                self.events.push(event(
-                    now,
-                    Some(&n.id),
-                    "instance.down",
-                    &[("remaining", remaining)],
-                ));
-            }
-            FaultKind::LbNodeDown => {
-                self.events.push(event(
-                    now,
-                    Some(&n.id),
-                    "lb.node-down",
-                    &[("remaining", remaining)],
-                ));
-            }
+        let code = match kind {
+            FaultKind::InstanceDown => "instance.down",
+            FaultKind::LbNodeDown => "lb.node-down",
+            FaultKind::CacheDown => "cache.down",
+            FaultKind::KvNodeDown => "kv.node-down",
             FaultKind::DbPrimaryDown => {
                 n.primary_up = false;
                 self.events.push(event(
@@ -149,9 +140,12 @@ impl Engine<'_> {
                     self.events
                         .push(event(now, Some(&n.id), "db.no-replica", &[]));
                 }
+                return;
             }
-            _ => unreachable!("filtered above"),
-        }
+            _ => unreachable!("SUPPORTED_FAULTS lists only kinds handled here"),
+        };
+        self.events
+            .push(event(now, Some(&n.id), code, &[("remaining", remaining)]));
     }
 }
 
@@ -271,7 +265,7 @@ mod tests {
     #[test]
     fn unsupported_kinds_are_reported_not_applied() {
         let mut i = input(web_tier(2, 2), 1_000.0);
-        i.faults = vec![fault(FaultKind::CacheDown, None, 1_000)];
+        i.faults = vec![fault(FaultKind::BrokerDown, None, 1_000)];
         let r = simulate(&i).unwrap();
         assert!(codes(&r).contains(&"fault.unsupported"));
         assert!(r.metrics.availability > 0.999);

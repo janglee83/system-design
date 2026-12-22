@@ -41,6 +41,22 @@ pub struct NodeState {
     /// the current value during a tick, so requests booked this tick spread over that window.
     pub(crate) prev_path_lat: Option<[f64; CLASSES]>,
     pub(crate) overload_reported: bool,
+    /// Caches only: hit ratio with every instance up, and whether keys are sharded (R7).
+    pub(crate) base_hit: f64,
+    pub(crate) sharded: bool,
+}
+
+impl NodeState {
+    /// Caches only: share of lookups this cache can answer with the instances it has now.
+    pub fn hit_ratio(&self) -> f64 {
+        if self.instances_up == 0 || self.instances_total == 0 {
+            0.0
+        } else if self.sharded {
+            self.base_hit * f64::from(self.instances_up) / f64::from(self.instances_total)
+        } else {
+            self.base_hit
+        }
+    }
 }
 
 /// What a `step()` hook may see and emit besides its own node.

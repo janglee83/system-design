@@ -2,7 +2,9 @@
 //! one line in REGISTRY. Components read world parameters from `Calibration`, never from
 //! constants, so every number is overridable per run.
 
+pub mod cache;
 mod client;
+mod kv_store;
 mod lb;
 pub mod postgres;
 mod serve;
@@ -195,10 +197,13 @@ pub trait ComponentModel: Sync {
 }
 
 /// Sorted by kind so listings are stable.
-static REGISTRY: [&dyn ComponentModel; 4] = [
+static REGISTRY: [&dyn ComponentModel; 7] = [
     &client::Client,
+    &kv_store::KvStore,
     &lb::LoadBalancer,
+    &cache::MEMCACHED,
     &postgres::Postgres,
+    &cache::REDIS,
     &web_server::WebServer,
 ];
 
@@ -309,9 +314,20 @@ mod tests {
     }
 
     #[test]
-    fn registry_lists_the_four_v1a_kinds_in_order() {
+    fn registry_lists_kinds_in_order() {
         let kinds: Vec<String> = list_components().into_iter().map(|m| m.kind).collect();
-        assert_eq!(kinds, vec!["client", "lb", "postgres", "web-server"]);
+        assert_eq!(
+            kinds,
+            vec![
+                "client",
+                "kv-store",
+                "lb",
+                "memcached",
+                "postgres",
+                "redis",
+                "web-server"
+            ]
+        );
         assert!(get("nope").is_none());
     }
 

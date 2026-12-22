@@ -5,11 +5,13 @@ use crate::types::FaultKind;
 use std::collections::BTreeMap;
 
 /// Fault kinds the engine applies. Every other kind parses but only emits `fault.unsupported`.
-pub const SUPPORTED_FAULTS: [FaultKind; 4] = [
+pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::TrafficSurge3x,
     FaultKind::InstanceDown,
     FaultKind::LbNodeDown,
+    FaultKind::CacheDown,
     FaultKind::DbPrimaryDown,
+    FaultKind::KvNodeDown,
 ];
 
 /// Metric keys (as in `grade::metric_value`) every run reports. The optional metrics
@@ -35,7 +37,7 @@ pub const MEASURED_METRICS: [&str; 16] = [
 
 /// Metric keys the engine measures when the design uses the feature behind them; `null`
 /// otherwise (plan 1b R4).
-pub const CONDITIONAL_METRICS: &[&str] = &[];
+pub const CONDITIONAL_METRICS: &[&str] = &["cacheHitRatio"];
 
 /// `workload.params` keys the engine reads.
 pub const WORKLOAD_PARAMS: &[&str] = &[];
@@ -47,11 +49,22 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 20] = [
+pub const CALIBRATION_FIELDS: [&str; 31] = [
+    "cacheCostPerGb",
+    "cacheItemsPerGb",
+    "cacheKeySkew",
+    "cacheKeySpace",
+    "cacheOpsPerInstance",
+    "cacheQueueSeconds",
+    "cacheServiceMs",
     "edgeDelayCacheMs",
     "edgeDelayDbMs",
     "edgeDelayHttpMs",
     "edgeDelayMsgMs",
+    "kvCostPerNode",
+    "kvOpsPerNode",
+    "kvQueueSeconds",
+    "kvServiceMs",
     "lbCostPerReplica",
     "lbMaxUtilizationForLatency",
     "lbQueueSeconds",
@@ -198,8 +211,12 @@ mod tests {
     #[test]
     fn capabilities_list_registry_kinds() {
         let c = capabilities();
-        assert_eq!(c.components, vec!["client", "lb", "postgres", "web-server"]);
-        assert_eq!(c.faults.len(), 4);
+        let kinds: Vec<String> = crate::list_components()
+            .into_iter()
+            .map(|m| m.kind)
+            .collect();
+        assert_eq!(c.components, kinds);
+        assert_eq!(c.faults.len(), SUPPORTED_FAULTS.len());
         assert_eq!(
             c.workload_params,
             sorted_strings(WORKLOAD_PARAMS.iter().copied())
@@ -255,14 +272,9 @@ mod tests {
                 serde_json::Value::String(kind.as_str().into())
             );
         }
-        assert_eq!(
-            c.fault_names(),
-            vec![
-                "db-primary-down",
-                "instance-down",
-                "lb-node-down",
-                "traffic-surge-3x"
-            ]
-        );
+        let mut names: Vec<&str> = SUPPORTED_FAULTS.iter().map(|f| f.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(c.fault_names(), names);
+        assert!(names.contains(&"cache-down"));
     }
 }

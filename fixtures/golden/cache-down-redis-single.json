@@ -1,0 +1,83 @@
+{
+  "id": "cache-down-redis-single",
+  "description": "A single Redis instance fails at 3 s: every read falls through to the database, which overloads.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        },
+        {
+          "id": "cache",
+          "kind": "redis"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        },
+        {
+          "id": "web-cache",
+          "from": "web",
+          "to": "cache",
+          "kind": "cache"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 4500,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "cache-down",
+        "target": "cache",
+        "atMs": 3000
+      }
+    ],
+    "seed": 5
+  },
+  "expect": {
+    "peakDbConnections": {
+      ">=": 100
+    },
+    "cacheHitRatio": {
+      "<=": 0.4
+    }
+  },
+  "expectEvents": [
+    "cache.down"
+  ]
+}

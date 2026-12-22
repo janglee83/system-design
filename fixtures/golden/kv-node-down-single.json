@@ -1,0 +1,72 @@
+{
+  "id": "kv-node-down-single",
+  "description": "A one-node key-value store loses its node at 3 s: every request after that fails.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "kv",
+          "kind": "kv-store"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-kv",
+          "from": "web",
+          "to": "kv",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 3000,
+      "writeRatio": 0.3,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "kv-node-down",
+        "target": "kv",
+        "atMs": 3000
+      }
+    ],
+    "seed": 6
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.5
+    },
+    "requestsUnreachable": {
+      ">=": 10000
+    }
+  },
+  "expectEvents": [
+    "kv.node-down"
+  ]
+}

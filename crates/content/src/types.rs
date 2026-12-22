@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(lv.levels[0].id, LevelId::L0);
         assert_eq!(
             lv.roadmap.lessons[0].needs.components,
-            vec!["client", "redis"]
+            vec!["client", "search"]
         );
     }
 

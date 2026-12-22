@@ -229,13 +229,13 @@ mod tests {
             e["base"]["graph"]["nodes"]
                 .as_array_mut()
                 .unwrap()
-                .push(json!({"id": "cache", "kind": "redis"}));
+                .push(json!({"id": "cache", "kind": "search"}));
             e["base"]["graph"]["edges"]
                 .as_array_mut()
                 .unwrap()
                 .push(json!({"id": "e2", "from": "web", "to": "cache", "kind": "cache"}));
         });
-        assert_eq!(blocked_with(&it), vec!["component:redis"]);
+        assert_eq!(blocked_with(&it), vec!["component:search"]);
         assert_eq!(it.readiness, Some(Readiness::Blocked));
         assert!(it.runs.is_empty());
         assert!(it.passed, "blocked is a warning");

@@ -181,7 +181,7 @@ mod tests {
         assert!(config_keys("web-server")
             .unwrap()
             .contains("rpsPerInstance"));
-        assert!(config_keys("redis").is_none());
+        assert!(config_keys("search").is_none());
     }
 
     #[test]

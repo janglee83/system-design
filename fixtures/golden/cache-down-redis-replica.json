@@ -1,0 +1,84 @@
+{
+  "id": "cache-down-redis-replica",
+  "description": "Redis with a replica loses one instance: the replica holds the same keys, so the hit ratio and the database load stay put.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        },
+        {
+          "id": "cache",
+          "kind": "redis",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        },
+        {
+          "id": "web-cache",
+          "from": "web",
+          "to": "cache",
+          "kind": "cache"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 4500,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "cache-down",
+        "target": "cache",
+        "atMs": 3000
+      }
+    ],
+    "seed": 5
+  },
+  "expect": {
+    "peakDbConnections": {
+      "<=": 20
+    },
+    "cacheHitRatio": {
+      ">=": 0.8
+    }
+  },
+  "expectEvents": [
+    "cache.down"
+  ]
+}

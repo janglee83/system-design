@@ -1,6 +1,7 @@
 //! Fixed-tick fluid queueing model. Read the "Model summary" in the plan before changing it.
 
 use crate::calibration::*;
+use crate::components::cache::{self, Layout};
 use crate::components::{
     self, effective_capacity, effective_cost, ComponentModel, Role, Routing, StepCtx, CLASSES, R,
     S, W,
@@ -42,6 +43,8 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         path_lat: [0.0; CLASSES],
         prev_path_lat: None,
         overload_reported: false,
+        base_hit: 0.0,
+        sharded: false,
     }
 }
 
@@ -107,6 +110,9 @@ pub(crate) struct Engine<'a> {
     peak_db_connections: f64,
     /// Share of reads that are static (workload.params.staticShare, plan 1b R9).
     pub(crate) static_share: f64,
+    cache_ops: f64,
+    cache_lookups: f64,
+    cache_hits: f64,
 }
 
 /// Kahn's algorithm; ties broken by index (= node id order) for determinism.
@@ -147,6 +153,8 @@ pub(crate) struct Stage {
     /// (child, edge kind, weight); weights add up to 1.
     pub targets: Vec<(usize, EdgeKind, f64)>,
     pub frac: [f64; CLASSES],
+    /// Cache stages only: share of the reads the caches answer this tick.
+    pub hit: f64,
 }
 
 /// Equal weights, computed exactly as 1a did (`1.0 / len`).
@@ -174,6 +182,20 @@ impl<'a> Engine<'a> {
             .zip(&models)
             .map(|(n, m)| node_state(n, *m, &cal))
             .collect();
+        for (n, node) in nodes.iter_mut().zip(&sorted) {
+            if n.role == Role::Cache {
+                let layout = if node.kind == "memcached" {
+                    Layout::Sharded
+                } else {
+                    Layout::Replicated
+                };
+                n.base_hit = cache::base_hit_ratio(cache::memory_gb(node), &cal);
+                n.sharded = layout == Layout::Sharded;
+                // A cache starts answering; a later failure shows from the next tick (R7).
+                n.ok = [1.0; CLASSES];
+                n.okd = [1.0; CLASSES];
+            }
+        }
 
         let mut edges: Vec<&Edge> = input.graph.edges.iter().collect();
         edges.sort_by(|a, b| (&a.from, &a.to, &a.id).cmp(&(&b.from, &b.to, &b.id)));
@@ -217,6 +239,9 @@ impl<'a> Engine<'a> {
             peak_busy: 0.0,
             peak_db_connections: 0.0,
             static_share,
+            cache_ops: 0.0,
+            cache_lookups: 0.0,
+            cache_hits: 0.0,
         }
     }
 
@@ -318,6 +343,7 @@ impl<'a> Engine<'a> {
                     kind: StageKind::Http,
                     targets: equal(n.children.clone()),
                     frac: all,
+                    hit: 0.0,
                 }]
             }
             Routing::Split => {
@@ -334,6 +360,7 @@ impl<'a> Engine<'a> {
                     kind: StageKind::Http,
                     targets: equal(up),
                     frac: all,
+                    hit: 0.0,
                 }]
             }
             Routing::Stages => self.service_stages(i),
@@ -353,9 +380,11 @@ impl<'a> Engine<'a> {
             };
             groups.entry(stage).or_default().push((c, kind));
         }
-        let has_cache = groups.contains_key(&StageKind::Cache);
-        let miss = if has_cache {
-            1.0 - self.cache_hit(i)
+        let hit = groups
+            .get(&StageKind::Cache)
+            .map_or(0.0, |caches| self.cache_hit(caches));
+        let miss = if groups.contains_key(&StageKind::Cache) {
+            1.0 - hit
         } else {
             1.0
         };
@@ -370,14 +399,23 @@ impl<'a> Engine<'a> {
                     StageKind::Http => [1.0; CLASSES],
                     StageKind::Msg => [0.0, 1.0, 0.0],
                 },
+                hit: if kind == StageKind::Cache { hit } else { 0.0 },
                 targets: equal(targets),
             })
             .collect()
     }
 
-    /// Share of node i's reads answered by its caches this tick (plan 1b R7; Task 5).
-    pub(crate) fn cache_hit(&self, _i: usize) -> f64 {
-        0.0
+    /// Share of reads the given caches answer this tick (plan 1b R7): each cache's hit ratio
+    /// times its lookup success on the previous tick, so a failing cache makes lookups miss.
+    fn cache_hit(&self, caches: &[(usize, EdgeKind)]) -> f64 {
+        let w = 1.0 / caches.len() as f64;
+        caches
+            .iter()
+            .map(|&(c, _)| {
+                let n = &self.nodes[c];
+                w * n.hit_ratio() * n.ok[R]
+            })
+            .sum()
     }
 
     fn serve(&mut self, i: usize) {
@@ -409,6 +447,12 @@ impl<'a> Engine<'a> {
     fn forward(&mut self, i: usize) {
         let stages = self.stages(i);
         let served = self.nodes[i].served;
+        for st in &stages {
+            if st.kind == StageKind::Cache {
+                self.cache_lookups += served[R];
+                self.cache_hits += served[R] * st.hit;
+            }
+        }
         for st in stages {
             for (c, _, w) in st.targets {
                 let inflow = &mut self.nodes[c].inflow;
@@ -425,6 +469,9 @@ impl<'a> Engine<'a> {
                 continue;
             }
             self.peak_busy = self.peak_busy.max(n.busy);
+            if n.role == Role::Cache {
+                self.cache_ops += n.served[R] + n.served[W] + n.served[S];
+            }
             if n.role == Role::Database {
                 let conns =
                     (n.served[R] + n.served[W] + n.served[S]) * n.lat_ms / TICK_MS + n.queue;
@@ -587,7 +634,14 @@ impl<'a> Engine<'a> {
             exposed_backends,
             peak_busy: self.peak_busy,
             peak_db_connections: self.peak_db_connections,
-            cache_ops: 0.0,
+            cache_ops: self.cache_ops,
+            cache_hit_ratio: self.nodes.iter().any(|n| n.role == Role::Cache).then(|| {
+                if self.cache_lookups > 0.0 {
+                    self.cache_hits / self.cache_lookups
+                } else {
+                    0.0
+                }
+            }),
             requests_total: t.total,
             requests_ok: t.ok,
             requests_rejected: t.rejected,

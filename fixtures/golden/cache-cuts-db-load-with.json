@@ -1,0 +1,80 @@
+{
+  "id": "cache-cuts-db-load-with",
+  "description": "The same design with a 4 GB Redis in front of the database: most reads hit the cache, so database connections and p50 drop.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        },
+        {
+          "id": "cache",
+          "kind": "redis"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        },
+        {
+          "id": "web-cache",
+          "from": "web",
+          "to": "cache",
+          "kind": "cache"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 4500,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [],
+    "seed": 5
+  },
+  "expect": {
+    "peakDbConnections": {
+      "<=": 20
+    },
+    "p50": {
+      "<=": 15
+    },
+    "cacheHitRatio": {
+      ">=": 0.75
+    },
+    "availability": {
+      ">=": 0.999
+    }
+  }
+}

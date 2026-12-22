@@ -4,7 +4,7 @@
   "fields": {},
   "engine": {
     "planned": {
-      "components": ["redis"],
+      "components": ["search"],
       "faults": ["instance-slow"],
       "fields": ["workload.params.hotKeyShare"],
       "dynamic": ["autoscaling"],
@@ -47,7 +47,7 @@
         "prerequisites": ["l0-fx-capacity"],
         "concepts": ["cache"],
         "research": ["fx-capacity"],
-        "needs": { "components": ["client", "redis"] }
+        "needs": { "components": ["client", "search"] }
       }
     ],
     "challenges": []

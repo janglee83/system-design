@@ -37,6 +37,17 @@ pub struct Calibration {
     pub edge_delay_db_ms: f64,
     pub edge_delay_cache_ms: f64,
     pub edge_delay_msg_ms: f64,
+    pub cache_ops_per_instance: f64,
+    pub cache_service_ms: f64,
+    pub cache_queue_seconds: f64,
+    pub cache_items_per_gb: f64,
+    pub cache_key_space: f64,
+    pub cache_key_skew: f64,
+    pub cache_cost_per_gb: f64,
+    pub kv_ops_per_node: f64,
+    pub kv_service_ms: f64,
+    pub kv_queue_seconds: f64,
+    pub kv_cost_per_node: f64,
 }
 
 impl Default for Calibration {
@@ -85,6 +96,30 @@ impl Default for Calibration {
             edge_delay_db_ms: 0.8,
             edge_delay_cache_ms: 0.3,
             edge_delay_msg_ms: 1.0,
+            // Operations per second one cache instance (Redis/Memcached) serves. Teaching estimate: an in-memory
+            // key lookup is about 10 us of CPU, so 100k ops/s per instance.
+            cache_ops_per_instance: 100_000.0,
+            // Time of one cache lookup on an idle instance (in-memory, same zone).
+            cache_service_ms: 0.5,
+            // Seconds of traffic a cache instance can hold waiting before it rejects lookups.
+            cache_queue_seconds: 0.05,
+            // Items one GB of cache memory holds (about 1 KB per item with overhead).
+            cache_items_per_gb: 1_000_000.0,
+            // Distinct keys the application reads. With 4 GB (4 M items) a cache holds 40% of them.
+            cache_key_space: 10_000_000.0,
+            // Zipf exponent of key popularity. Hit ratio = (cached / key space)^(1 - skew): popular keys
+            // fill a small cache first, so 40% of the keys answer about 83% of the reads at 0.8.
+            cache_key_skew: 0.8,
+            // Monthly price of one GB of cache memory, per instance.
+            cache_cost_per_gb: 6.0,
+            // Operations per second one key-value node serves (single-key reads and writes, no joins).
+            kv_ops_per_node: 20_000.0,
+            // Time of one key-value operation on an idle node.
+            kv_service_ms: 1.0,
+            // Seconds of traffic a key-value node can hold waiting before it rejects.
+            kv_queue_seconds: 0.2,
+            // Monthly price of one key-value node.
+            kv_cost_per_node: 60.0,
         }
     }
 }
@@ -123,6 +158,17 @@ impl Calibration {
                 edge_delay_db_ms,
                 edge_delay_cache_ms,
                 edge_delay_msg_ms,
+                cache_ops_per_instance,
+                cache_service_ms,
+                cache_queue_seconds,
+                cache_items_per_gb,
+                cache_key_space,
+                cache_key_skew,
+                cache_cost_per_gb,
+                kv_ops_per_node,
+                kv_service_ms,
+                kv_queue_seconds,
+                kv_cost_per_node,
             );
         }
         c
@@ -139,13 +185,18 @@ impl Calibration {
 }
 
 /// camelCase names of overrides that cannot be used: non-finite values, capacities that are
-/// not positive, times/costs/queues that are negative, latency knees outside (0, 1).
-/// Order: positive-only fields, then non-negative fields, then knees, each in declaration order.
+/// not positive, times/costs/queues that are negative, latency knees and shares outside (0, 1),
+/// skews outside [0, 1). Order: positive-only fields, non-negative fields, open-unit fields,
+/// then [0, 1) fields, each in declaration order.
 pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
     let positive = [
         ("webRpsPerVcpu", o.web_rps_per_vcpu),
         ("lbRpsPerReplica", o.lb_rps_per_replica),
         ("pgQpsPerInstance", o.pg_qps_per_instance),
+        ("cacheOpsPerInstance", o.cache_ops_per_instance),
+        ("cacheItemsPerGb", o.cache_items_per_gb),
+        ("cacheKeySpace", o.cache_key_space),
+        ("kvOpsPerNode", o.kv_ops_per_node),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -163,6 +214,12 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("edgeDelayDbMs", o.edge_delay_db_ms),
         ("edgeDelayCacheMs", o.edge_delay_cache_ms),
         ("edgeDelayMsgMs", o.edge_delay_msg_ms),
+        ("cacheServiceMs", o.cache_service_ms),
+        ("cacheQueueSeconds", o.cache_queue_seconds),
+        ("cacheCostPerGb", o.cache_cost_per_gb),
+        ("kvServiceMs", o.kv_service_ms),
+        ("kvQueueSeconds", o.kv_queue_seconds),
+        ("kvCostPerNode", o.kv_cost_per_node),
     ];
     let unit_open = [
         (
@@ -174,6 +231,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
             o.pg_max_utilization_for_latency,
         ),
     ];
+    // Shares that may be zero but must stay below one (a key skew of 1 would divide by zero).
+    let unit_low = [("cacheKeySkew", o.cache_key_skew)];
     let mut bad = Vec::new();
     for (name, value) in positive {
         if let Some(v) = value {
@@ -192,6 +251,13 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
     for (name, value) in unit_open {
         if let Some(v) = value {
             if !(v.is_finite() && v > 0.0 && v < 1.0) {
+                bad.push(name);
+            }
+        }
+    }
+    for (name, value) in unit_low {
+        if let Some(v) = value {
+            if !(v.is_finite() && (0.0..1.0).contains(&v)) {
                 bad.push(name);
             }
         }

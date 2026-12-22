@@ -507,7 +507,7 @@ mod tests {
             (planned.engine.readiness, planned.status),
             (Readiness::Planned, None)
         );
-        assert_eq!(planned.engine.missing, vec!["component:redis"]);
+        assert_eq!(planned.engine.missing, vec!["component:search"]);
         assert_eq!(planned.engine_gaps, vec!["fx-gap"]);
         assert_eq!(lv.challenges[0].modes.len(), 2);
         assert_eq!(c.counts.lesson_readiness["planned"], 1);
