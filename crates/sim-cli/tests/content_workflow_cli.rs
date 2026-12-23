@@ -81,3 +81,74 @@ fn queue_output_is_deterministic() {
     let b = stdout(&["content", "queue", "--json"], &fixtures("good"), 0);
     assert_eq!(a, b);
 }
+
+#[test]
+fn claims_good_tree_exits_zero_even_strict() {
+    let s = stdout(&["content", "claims", "--strict"], &fixtures("good"), 0);
+    assert_eq!(
+        s,
+        "PASS c-l0-fx-shop\nPASS l0-fx-capacity\n2 items: 2 passed, 0 failed, 0 warnings\n"
+    );
+}
+
+#[test]
+fn claims_broken_set_exits_one() {
+    let out = cli()
+        .args(["content", "claims"])
+        .arg(fixtures("good"))
+        .arg("--claims")
+        .arg(fixtures("claims-broken"))
+        .assert()
+        .code(1);
+    let s = String::from_utf8(out.get_output().stdout.clone()).unwrap();
+    assert!(s.contains("FAIL l0-fx-capacity claim.compare-fails"), "{s}");
+    assert!(s.contains("FAIL l0-nope claim.unknown-item"), "{s}");
+}
+
+#[test]
+fn claims_missing_files_warn_or_fail_with_strict() {
+    let empty = tempfile::tempdir().unwrap();
+    let run = |strict: bool, code: i32| {
+        let mut c = cli();
+        c.args(["content", "claims"]).arg(fixtures("good"));
+        c.arg("--claims").arg(empty.path());
+        if strict {
+            c.arg("--strict");
+        }
+        let out = c.assert().code(code);
+        String::from_utf8(out.get_output().stdout.clone()).unwrap()
+    };
+    assert!(run(false, 0).contains("WARN l0-fx-capacity claim.missing"));
+    assert!(run(true, 1).contains("FAIL l0-fx-capacity claim.missing"));
+}
+
+#[test]
+fn claims_json_is_deterministic_across_thread_counts() {
+    let a = stdout(&["content", "claims", "--json"], &fixtures("good"), 0);
+    let v: serde_json::Value = serde_json::from_str(&a).unwrap();
+    assert_eq!(v["items"].as_array().unwrap().len(), 2);
+    let out = cli()
+        .env("RAYON_NUM_THREADS", "1")
+        .args(["content", "claims", "--json"])
+        .arg(fixtures("good"))
+        .assert()
+        .success();
+    assert_eq!(
+        a,
+        String::from_utf8(out.get_output().stdout.clone()).unwrap()
+    );
+}
+
+#[test]
+fn claims_unreadable_dirs_exit_two() {
+    cli()
+        .args(["content", "claims", "/no/such/dir"])
+        .assert()
+        .code(2);
+    cli()
+        .args(["content", "claims"])
+        .arg(fixtures("good"))
+        .args(["--claims", "/no/such/claims"])
+        .assert()
+        .code(2);
+}

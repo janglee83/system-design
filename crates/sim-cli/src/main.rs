@@ -110,6 +110,18 @@ enum ContentCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Check claims files (directional effects, seed robustness, margins) on the engine.
+    Claims {
+        dir: PathBuf,
+        /// Claims folder (default: <dir>/claims).
+        #[arg(long)]
+        claims: Option<PathBuf>,
+        /// A missing claims file for an experiment lesson or challenge is blocking.
+        #[arg(long)]
+        strict: bool,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn print_report(r: &content::Report, json: bool) {
@@ -129,6 +141,12 @@ fn content_cmd(cmd: ContentCmd) -> ExitCode {
             batch_size,
             json,
         } => content_workflow::queue(&dir, level.as_deref(), batch_size, json),
+        ContentCmd::Claims {
+            dir,
+            claims,
+            strict,
+            json,
+        } => content_workflow::claims(&dir, claims.as_deref(), strict, json),
         ContentCmd::Validate { dir, json } => match content::validate_dir(&dir) {
             Err(e) => {
                 eprintln!("{e}");

@@ -53,3 +53,41 @@ pub fn queue(dir: &Path, level: Option<&str>, batch_size: Option<usize>, json: b
         }
     }
 }
+
+/// Exit codes: 0 no blocking issue, 1 any blocking issue, 2 an unusable content or claims
+/// directory. `claims_dir` defaults to `<dir>/claims` (a missing default folder is empty).
+pub fn claims(dir: &Path, claims_dir: Option<&Path>, strict: bool, json: bool) -> ExitCode {
+    let tree = match load(dir) {
+        Ok(t) => t,
+        Err(code) => return code,
+    };
+    let set = match claims_dir {
+        Some(c) if !c.is_dir() => {
+            eprintln!("{}: not a directory", c.display());
+            return ExitCode::from(2);
+        }
+        Some(c) => content::claims::load_claims_from(c),
+        None => content::claims::load_claims(dir),
+    };
+    let set = match set {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let report = content::claims::check_claims(&tree, &set, strict);
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).expect("serializable")
+        );
+    } else {
+        print!("{}", report.to_text());
+    }
+    if report.has_blocking() {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
