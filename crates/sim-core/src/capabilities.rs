@@ -11,7 +11,10 @@ pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::InstanceSlow,
     FaultKind::LbNodeDown,
     FaultKind::CacheDown,
+    FaultKind::DbOverloaded,
     FaultKind::DbPrimaryDown,
+    FaultKind::DbReplicaDown,
+    FaultKind::DbStalled,
     FaultKind::KvNodeDown,
     FaultKind::BrokerDown,
     FaultKind::ObjectStorageDown,
@@ -59,7 +62,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 53] = [
+pub const CALIBRATION_FIELDS: [&str; 55] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -70,6 +73,8 @@ pub const CALIBRATION_FIELDS: [&str; 53] = [
     "cdnCostPerMonth",
     "cdnRpsPerNode",
     "cdnServiceMs",
+    "dbOverloadShare",
+    "dbStallMs",
     "edgeDelayCacheMs",
     "edgeDelayDbMs",
     "edgeDelayHttpMs",

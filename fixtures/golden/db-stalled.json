@@ -1,0 +1,77 @@
+{
+  "id": "db-stalled",
+  "description": "The database stops answering for 3 s from 3 s: requests pile up past the client timeout, the queue overflows, then it drains when the database resumes.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "pg",
+          "kind": "postgres",
+          "config": {
+            "readReplicas": 1
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "e3",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 3000,
+      "writeRatio": 0.3,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "db-stalled",
+        "target": "pg",
+        "atMs": 3000
+      }
+    ],
+    "seed": 12
+  },
+  "expect": {
+    "p95": {
+      ">=": 1000
+    },
+    "availability": {
+      ">=": 0.5,
+      "<=": 0.9
+    }
+  },
+  "expectEvents": [
+    "db.stalled",
+    "db.resumed"
+  ]
+}

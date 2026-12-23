@@ -72,6 +72,8 @@ impl Engine<'_> {
         self.models[i].meta().faults.contains(&kind)
             && n.instances_up > 0
             && (n.role != Role::Database || n.primary_up)
+            // A replica to lose: the primary plus at least one more instance.
+            && (kind != FaultKind::DbReplicaDown || n.instances_up >= 2)
     }
 
     fn pick_target(&mut self, f: &Fault) -> Option<usize> {
@@ -119,6 +121,35 @@ impl Engine<'_> {
         let failover_ms = self.cal.pg_failover_ms;
         let slow_factor = self.cal.third_party_slow_factor;
         let n = &mut self.nodes[i];
+        match kind {
+            FaultKind::DbOverloaded => {
+                // Runaway work keeps this share of the capacity for the rest of the run.
+                let share = self.cal.db_overload_share;
+                if !n.degraded {
+                    n.degraded = true;
+                    n.cap.rps *= 1.0 - share;
+                }
+                self.events.push(event(
+                    now,
+                    Some(&n.id),
+                    "db.overloaded",
+                    &[("share", share)],
+                ));
+                return;
+            }
+            FaultKind::DbStalled => {
+                let until = now + self.cal.db_stall_ms;
+                n.stall_until = Some(n.stall_until.map_or(until, |u| u.max(until)));
+                self.events.push(event(
+                    now,
+                    Some(&n.id),
+                    "db.stalled",
+                    &[("ms", self.cal.db_stall_ms)],
+                ));
+                return;
+            }
+            _ => {}
+        }
         if kind == FaultKind::InstanceSlow {
             n.slow = (n.slow + 1).min(n.instances_up);
             let slow = f64::from(n.slow);
@@ -196,7 +227,8 @@ impl Engine<'_> {
                 return
             }
             // Not applied yet: SUPPORTED_FAULTS keeps them out of hit().
-            FaultKind::DbOverloaded | FaultKind::DbReplicaDown | FaultKind::DbStalled => return,
+            FaultKind::DbReplicaDown => "db.replica-down",
+            FaultKind::DbOverloaded | FaultKind::DbStalled => return,
         };
         self.events
             .push(event(now, Some(&n.id), code, &[("remaining", remaining)]));
@@ -317,12 +349,29 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_kinds_are_reported_not_applied() {
+    fn a_fault_with_no_matching_kind_in_the_design_is_skipped() {
         let mut i = input(web_tier(2, 2), 1_000.0);
         i.faults = vec![fault(FaultKind::DbStalled, None, 1_000)];
         let r = simulate(&i).unwrap();
-        assert!(codes(&r).contains(&"fault.unsupported"));
+        assert!(codes(&r).contains(&"fault.no-target"));
         assert!(r.metrics.availability > 0.999);
+    }
+
+    #[test]
+    fn replica_down_needs_a_replica_and_stall_resumes() {
+        let mut i = input(with_pg(0.0), 1_000.0);
+        i.faults = vec![fault(FaultKind::DbReplicaDown, Some("pg"), 1_000)];
+        assert!(codes(&simulate(&i).unwrap()).contains(&"fault.no-target"));
+        let mut i = input(with_pg(1.0), 1_000.0);
+        i.faults = vec![
+            fault(FaultKind::DbReplicaDown, Some("pg"), 1_000),
+            fault(FaultKind::DbStalled, Some("pg"), 2_000),
+        ];
+        let r = simulate(&i).unwrap();
+        let c = codes(&r);
+        assert!(c.contains(&"db.replica-down") && c.contains(&"db.stalled"));
+        let resumed = r.events.iter().find(|e| e.code == "db.resumed").unwrap();
+        assert_eq!(resumed.at_ms, 5_000);
     }
 
     #[test]

@@ -70,6 +70,8 @@ pub struct Calibration {
     pub tp_cost_per_month: f64,
     pub third_party_slow_factor: f64,
     pub slow_instance_factor: f64,
+    pub db_overload_share: f64,
+    pub db_stall_ms: f64,
 }
 
 impl Default for Calibration {
@@ -189,6 +191,12 @@ impl Default for Calibration {
             // How many times longer a request takes on an instance hit by instance-slow (a noisy neighbour,
             // a failing disk, GC pauses): its capacity drops by the same factor.
             slow_instance_factor: 5.0,
+            // Share of a database's capacity eaten by runaway work (a heavy report, a missing index) during
+            // db-overloaded, for the rest of the run.
+            db_overload_share: 0.8,
+            // How long a database stops answering during db-stalled (a lock pile-up or a long checkpoint);
+            // work queues meanwhile and drains when it resumes.
+            db_stall_ms: 3_000.0,
         }
     }
 }
@@ -260,6 +268,8 @@ impl Calibration {
                 tp_cost_per_month,
                 third_party_slow_factor,
                 slow_instance_factor,
+                db_overload_share,
+                db_stall_ms,
             );
         }
         c
@@ -333,6 +343,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("gwCostPerReplica", o.gw_cost_per_replica),
         ("tpServiceMs", o.tp_service_ms),
         ("tpCostPerMonth", o.tp_cost_per_month),
+        ("dbStallMs", o.db_stall_ms),
     ];
     let unit_open = [
         (
@@ -343,6 +354,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
             "pgMaxUtilizationForLatency",
             o.pg_max_utilization_for_latency,
         ),
+        ("dbOverloadShare", o.db_overload_share),
     ];
     // Shares that may be zero but must stay below one (a key skew of 1 would divide by zero).
     let unit_low = [("cacheKeySkew", o.cache_key_skew)];

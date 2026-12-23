@@ -261,6 +261,8 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub tp_cost_per_month: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub third_party_slow_factor: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub slow_instance_factor: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub db_overload_share: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub db_stall_ms: Option<f64>,
 }
 }
 

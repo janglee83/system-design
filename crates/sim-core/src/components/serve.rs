@@ -7,6 +7,19 @@ use crate::types::SimEvent;
 use std::collections::BTreeMap;
 
 pub fn serve_queue(n: &mut NodeState, ctx: &mut StepCtx) {
+    if let Some(until) = n.stall_until {
+        if ctx.now_ms < until {
+            stall(n, until - ctx.now_ms);
+            return;
+        }
+        n.stall_until = None;
+        ctx.events.push(SimEvent {
+            at_ms: ctx.now_ms as u32,
+            node: Some(n.id.clone()),
+            code: "db.resumed".into(),
+            params: BTreeMap::new(),
+        });
+    }
     if n.slow > 0 && n.instances_up > 0 {
         serve_pools(n, ctx);
         return;
@@ -194,4 +207,32 @@ fn serve_pools(n: &mut NodeState, ctx: &mut StepCtx) {
             params,
         });
     }
+}
+
+/// A stalled node serves nothing: arrivals wait (up to the queue limit) and their latency
+/// includes the rest of the stall (db-stalled, plan 1b R10).
+fn stall(n: &mut NodeState, left_ms: f64) {
+    let arriving: f64 = n.inflow.iter().sum();
+    let instances = f64::from(n.instances_up);
+    let limit = n.cap.max_queue * instances;
+    let total = n.queue + arriving;
+    let rejected = (total - limit).max(0.0);
+    n.queue = total - rejected;
+    n.rejected = rejected;
+    n.busy = 1.0;
+    let cap_rps = n.cap.rps * instances;
+    let drain_ms = if cap_rps > 0.0 {
+        n.queue / cap_rps * 1000.0
+    } else {
+        0.0
+    };
+    n.wait_ms = left_ms + drain_ms;
+    n.lat_ms = n.cap.service_ms + n.wait_ms;
+    let frac = if arriving > 0.0 {
+        (rejected / arriving).min(1.0)
+    } else {
+        0.0
+    };
+    n.fail_reject = [frac; super::state::CLASSES];
+    n.served = [0.0; super::state::CLASSES];
 }

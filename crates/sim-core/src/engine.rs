@@ -59,6 +59,7 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         slow_factor: cal.slow_instance_factor,
         slow_queue: 0.0,
         degraded: false,
+        stall_until: None,
     }
 }
 

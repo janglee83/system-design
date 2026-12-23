@@ -25,7 +25,12 @@ impl ComponentModel for Postgres {
             &[EdgeKind::Db],
             false,
             vec![ConfigField::integer("readReplicas", 0.0, 0.0, 5.0)],
-            &[FaultKind::DbPrimaryDown],
+            &[
+                FaultKind::DbOverloaded,
+                FaultKind::DbPrimaryDown,
+                FaultKind::DbReplicaDown,
+                FaultKind::DbStalled,
+            ],
         )
     }
     fn instances(&self, node: &Node) -> u32 {

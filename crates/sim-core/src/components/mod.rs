@@ -458,7 +458,15 @@ mod tests {
             vec![FaultKind::InstanceDown, FaultKind::InstanceSlow]
         );
         assert_eq!(faults("lb"), vec![FaultKind::LbNodeDown]);
-        assert_eq!(faults("postgres"), vec![FaultKind::DbPrimaryDown]);
+        assert_eq!(
+            faults("postgres"),
+            vec![
+                FaultKind::DbOverloaded,
+                FaultKind::DbPrimaryDown,
+                FaultKind::DbReplicaDown,
+                FaultKind::DbStalled
+            ]
+        );
         assert!(faults("client").is_empty());
         for m in list_components() {
             assert!(m.faults.windows(2).all(|w| w[0] < w[1]), "{}", m.kind);
