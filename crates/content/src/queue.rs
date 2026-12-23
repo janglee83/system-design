@@ -7,6 +7,7 @@ use crate::report::{ItemKind, Report};
 use crate::tree::ContentTree;
 use crate::types::{LessonKind, LevelId};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -44,6 +45,22 @@ pub struct QueueItem {
 #[serde(rename_all = "camelCase")]
 pub struct Queue {
     pub items: Vec<QueueItem>,
+    /// Eligible items grouped in order; empty when nothing is eligible.
+    pub batches: Vec<Batch>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Batch {
+    /// 1-based.
+    pub index: usize,
+    pub items: Vec<String>,
+    /// Research note id -> the item in this batch that refreshes it (the first that lists it).
+    /// Only that item's research owner edits the note; the others read it afterwards.
+    pub research_owners: BTreeMap<String, String>,
+    /// Item -> prerequisites that are still stubs when the item is written (not authored and
+    /// not earlier in this batch). The prose must not assume the learner has read them.
+    pub prerequisite_stubs: BTreeMap<String, Vec<String>>,
 }
 
 fn status(authored: bool, reading: bool, missing: &[String], gaps: &[String]) -> QueueStatus {
@@ -111,11 +128,61 @@ pub fn queue(
     level: Option<LevelId>,
     batch_size: Option<usize>,
 ) -> Result<Queue, Report> {
-    let _ = batch_size;
     let c = curriculum(tree)?;
-    Ok(Queue {
-        items: items_of(&c, level),
-    })
+    let items = items_of(&c, level);
+    // Prerequisites are looked up over the whole tree, not only the filtered level.
+    let authored: BTreeSet<String> = items_of(&c, None)
+        .into_iter()
+        .filter(|i| i.status == QueueStatus::Authored)
+        .map(|i| i.id)
+        .collect();
+    let batches = batches(&items, &authored, batch_size);
+    Ok(Queue { items, batches })
+}
+
+/// Group the eligible items in order. `None` or `Some(0)` puts every eligible item in one batch
+/// (the CLI rejects 0 before calling).
+fn batches(items: &[QueueItem], authored: &BTreeSet<String>, size: Option<usize>) -> Vec<Batch> {
+    let eligible: Vec<&QueueItem> = items
+        .iter()
+        .filter(|i| i.status == QueueStatus::Eligible)
+        .collect();
+    if eligible.is_empty() {
+        return vec![];
+    }
+    let size = size.filter(|n| *n > 0).unwrap_or(eligible.len());
+    eligible
+        .chunks(size)
+        .enumerate()
+        .map(|(n, chunk)| {
+            let mut research_owners = BTreeMap::new();
+            let mut prerequisite_stubs = BTreeMap::new();
+            let mut earlier: BTreeSet<&str> = BTreeSet::new();
+            for it in chunk {
+                for r in &it.research {
+                    research_owners
+                        .entry(r.clone())
+                        .or_insert_with(|| it.id.clone());
+                }
+                let stubs: Vec<String> = it
+                    .prerequisites
+                    .iter()
+                    .filter(|p| !authored.contains(*p) && !earlier.contains(p.as_str()))
+                    .cloned()
+                    .collect();
+                if !stubs.is_empty() {
+                    prerequisite_stubs.insert(it.id.clone(), stubs);
+                }
+                earlier.insert(&it.id);
+            }
+            Batch {
+                index: n + 1,
+                items: chunk.iter().map(|i| i.id.clone()).collect(),
+                research_owners,
+                prerequisite_stubs,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -126,10 +193,30 @@ mod tests {
     use serde_json::{json, Value};
 
     fn add_stub(v: &mut Value, level: &str, id: &str, kind: &str, needs: Value) {
+        add_stub_with(
+            v,
+            level,
+            id,
+            kind,
+            needs,
+            &["l0-fx-capacity"],
+            &["fx-capacity"],
+        );
+    }
+
+    fn add_stub_with(
+        v: &mut Value,
+        level: &str,
+        id: &str,
+        kind: &str,
+        needs: Value,
+        prerequisites: &[&str],
+        research: &[&str],
+    ) {
         v["roadmap"]["lessons"].as_array_mut().unwrap().push(json!({
             "id": id, "titleVi": "Bài thử", "titleEn": "A test lesson", "kind": kind,
-            "minutes": 10, "difficulty": 1, "prerequisites": ["l0-fx-capacity"],
-            "concepts": ["x"], "research": ["fx-capacity"], "needs": needs
+            "minutes": 10, "difficulty": 1, "prerequisites": prerequisites,
+            "concepts": ["x"], "research": research, "needs": needs
         }));
         let lv = v["levels"]
             .as_array_mut()
@@ -247,5 +334,124 @@ mod tests {
             .map(|i| i["status"].as_str().unwrap())
             .collect();
         assert_eq!(s, vec!["authored", "authored", "waits-gap", "authored"]);
+    }
+
+    fn five_eligible() -> crate::tree::ContentTree {
+        let mut t = good_tree();
+        edit_levels(&mut t, |v| {
+            for n in 1..=5 {
+                add_stub(v, "L0", &format!("l0-fx-e{n}"), "reading", json!({}));
+            }
+        });
+        t
+    }
+
+    #[test]
+    fn batches_follow_order_and_size() {
+        let q = queue(&five_eligible(), None, Some(2)).unwrap();
+        let b: Vec<Vec<&str>> = q
+            .batches
+            .iter()
+            .map(|b| b.items.iter().map(String::as_str).collect())
+            .collect();
+        assert_eq!(
+            b,
+            vec![
+                vec!["l0-fx-e1", "l0-fx-e2"],
+                vec!["l0-fx-e3", "l0-fx-e4"],
+                vec!["l0-fx-e5"]
+            ]
+        );
+        assert_eq!(
+            q.batches.iter().map(|b| b.index).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+    }
+
+    #[test]
+    fn no_size_or_zero_means_one_batch_and_none_eligible_means_no_batch() {
+        assert_eq!(
+            queue(&five_eligible(), None, None).unwrap().batches.len(),
+            1
+        );
+        assert_eq!(
+            queue(&five_eligible(), None, Some(0))
+                .unwrap()
+                .batches
+                .len(),
+            1
+        );
+        assert!(queue(&good_tree(), None, Some(3))
+            .unwrap()
+            .batches
+            .is_empty());
+    }
+
+    #[test]
+    fn the_first_item_listing_a_note_owns_it() {
+        let q = queue(&five_eligible(), None, Some(2)).unwrap();
+        assert_eq!(q.batches[0].research_owners["fx-capacity"], "l0-fx-e1");
+        assert_eq!(q.batches[1].research_owners["fx-capacity"], "l0-fx-e3");
+    }
+
+    #[test]
+    fn stub_prerequisites_not_written_before_the_item_are_listed() {
+        let mut t = good_tree();
+        edit_levels(&mut t, |v| {
+            add_stub(v, "L0", "l0-fx-a", "reading", json!({}));
+            // Earlier in the same batch: not a stub by the time b is written.
+            add_stub_with(v, "L0", "l0-fx-b", "reading", json!({}), &["l0-fx-a"], &[]);
+            // l0-fx-planned waits for a gap: a stub prerequisite.
+            add_stub_with(
+                v,
+                "L0",
+                "l0-fx-c",
+                "reading",
+                json!({}),
+                &["l0-fx-planned", "l0-fx-capacity"],
+                &[],
+            );
+            // l0-fx-a is in the previous batch when the size is 2... still a stub then.
+            add_stub_with(v, "L0", "l0-fx-d", "reading", json!({}), &["l0-fx-a"], &[]);
+        });
+        let q = queue(&t, None, None).unwrap();
+        let b = &q.batches[0];
+        assert!(!b.prerequisite_stubs.contains_key("l0-fx-b"));
+        assert_eq!(b.prerequisite_stubs["l0-fx-c"], vec!["l0-fx-planned"]);
+        assert!(!b.prerequisite_stubs.contains_key("l0-fx-d"));
+        let q2 = queue(&t, None, Some(2)).unwrap();
+        assert_eq!(q2.batches[1].items, vec!["l0-fx-c", "l0-fx-d"]);
+        assert_eq!(q2.batches[1].prerequisite_stubs["l0-fx-d"], vec!["l0-fx-a"]);
+    }
+
+    #[test]
+    fn level_filter_still_sees_authored_prerequisites_of_other_levels() {
+        let mut t = good_tree();
+        edit_levels(&mut t, |v| {
+            let mut l1 = v["levels"][0].clone();
+            l1["id"] = json!("L1");
+            l1["lessons"] = json!([]);
+            l1["challenges"] = json!(["c-l1-fx-exit"]);
+            l1["exitCheck"]["challenge"] = json!("c-l1-fx-exit");
+            v["levels"].as_array_mut().unwrap().push(l1);
+            v["roadmap"]["challenges"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({
+                    "id": "c-l1-fx-exit", "titleVi": "Thử", "titleEn": "Test",
+                    "prerequisites": ["l0-fx-capacity"], "allowedKinds": ["client", "web-server"],
+                    "workload": {"profile": "mixed", "baseRps": 100, "writeRatio": 0.1},
+                    "goals": [{"id": "fast", "metric": "p95", "op": "<=", "value": 50}],
+                    "modes": [{"id": "standard", "budgetPerMonth": 100}],
+                    "briefVi": "Thử.", "briefEn": "Test."
+                }));
+            add_stub(v, "L1", "l1-fx-next", "reading", json!({}));
+        });
+        let q = queue(&t, Some(LevelId::L1), None).unwrap();
+        let ids: Vec<&str> = q.items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec!["l1-fx-next", "c-l1-fx-exit"]);
+        assert_eq!(q.batches[0].items, vec!["l1-fx-next", "c-l1-fx-exit"]);
+        assert!(q.batches[0].prerequisite_stubs.is_empty());
+        assert_eq!(q.batches[0].research_owners["fx-capacity"], "l1-fx-next");
     }
 }
