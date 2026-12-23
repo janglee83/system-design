@@ -191,6 +191,17 @@ pub fn validate_workload(input: &SimInput) -> Vec<ValidationIssue> {
         ),
         ("durationMs", input.duration_ms <= MAX_DURATION_MS),
     ];
+    // Scenario parameters the engine reads (capabilities::WORKLOAD_PARAMS); others are ignored.
+    let param =
+        |k: &str, ok: fn(f64) -> bool| w.params.get(k).is_none_or(|&v| v.is_finite() && ok(v));
+    let params = [
+        (
+            "params.staticShare",
+            param("staticShare", |v| (0.0..=1.0).contains(&v)),
+        ),
+        ("params.staticObjects", param("staticObjects", |v| v >= 1.0)),
+    ];
+    let checks = checks.into_iter().chain(params);
     checks
         .into_iter()
         .filter(|(_, ok)| !ok)

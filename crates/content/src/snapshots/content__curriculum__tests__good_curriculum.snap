@@ -9,10 +9,12 @@ expression: a
   "engine": {
     "available": {
       "components": [
+        "cdn",
         "client",
         "kv-store",
         "lb",
         "memcached",
+        "object-storage",
         "postgres",
         "queue",
         "redis",
@@ -26,12 +28,14 @@ expression: a
         "cache-down",
         "db-primary-down",
         "broker-down",
+        "object-storage-down",
         "kv-node-down"
       ],
       "metrics": [
         "availability",
         "cacheHitRatio",
         "cacheOps",
+        "cdnHitRatio",
         "costPerMonth",
         "exposedBackends",
         "lostMessages",

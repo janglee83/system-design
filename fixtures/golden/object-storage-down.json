@@ -1,0 +1,78 @@
+{
+  "id": "object-storage-down",
+  "description": "Static files live in object storage; it fails at 3 s, so every static request fails after that while dynamic pages keep working.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "files",
+          "kind": "object-storage",
+          "replicas": 3
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-files",
+          "from": "web",
+          "to": "files",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 16000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform",
+      "params": {
+        "staticShare": 0.6,
+        "staticObjects": 10000
+      }
+    },
+    "faults": [
+      {
+        "kind": "object-storage-down",
+        "target": "files",
+        "atMs": 3000
+      }
+    ],
+    "seed": 8
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.8
+    },
+    "requestsUnreachable": {
+      ">=": 30000
+    }
+  },
+  "expectEvents": [
+    "object-storage.down"
+  ]
+}

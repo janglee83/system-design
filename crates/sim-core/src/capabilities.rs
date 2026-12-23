@@ -13,6 +13,7 @@ pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::DbPrimaryDown,
     FaultKind::KvNodeDown,
     FaultKind::BrokerDown,
+    FaultKind::ObjectStorageDown,
 ];
 
 /// Metric keys (as in `grade::metric_value`) every run reports. The optional metrics
@@ -38,10 +39,15 @@ pub const MEASURED_METRICS: [&str; 16] = [
 
 /// Metric keys the engine measures when the design uses the feature behind them; `null`
 /// otherwise (plan 1b R4).
-pub const CONDITIONAL_METRICS: &[&str] = &["cacheHitRatio", "lostMessages", "peakQueueDepth"];
+pub const CONDITIONAL_METRICS: &[&str] = &[
+    "cacheHitRatio",
+    "cdnHitRatio",
+    "lostMessages",
+    "peakQueueDepth",
+];
 
 /// `workload.params` keys the engine reads.
-pub const WORKLOAD_PARAMS: &[&str] = &[];
+pub const WORKLOAD_PARAMS: &[&str] = &["staticObjects", "staticShare"];
 
 /// Dynamic features (spec 6.3) this build simulates, beside database failover.
 pub const DYNAMIC: &[&str] = &[];
@@ -50,7 +56,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 37] = [
+pub const CALIBRATION_FIELDS: [&str; 44] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -58,6 +64,9 @@ pub const CALIBRATION_FIELDS: [&str; 37] = [
     "cacheOpsPerInstance",
     "cacheQueueSeconds",
     "cacheServiceMs",
+    "cdnCostPerMonth",
+    "cdnRpsPerNode",
+    "cdnServiceMs",
     "edgeDelayCacheMs",
     "edgeDelayDbMs",
     "edgeDelayHttpMs",
@@ -71,6 +80,10 @@ pub const CALIBRATION_FIELDS: [&str; 37] = [
     "lbQueueSeconds",
     "lbRpsPerReplica",
     "lbServiceMs",
+    "objCostPerMonth",
+    "objQueueSeconds",
+    "objRpsPerNode",
+    "objServiceMs",
     "pgCostPerInstance",
     "pgFailoverMs",
     "pgMaxUtilizationForLatency",

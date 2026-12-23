@@ -1,0 +1,74 @@
+{
+  "id": "cdn-offloads-static-with",
+  "description": "A CDN in front answers most static requests from the edge: the web servers get far less work and p50 drops.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "cdn",
+          "kind": "cdn"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-cdn",
+          "from": "users",
+          "to": "cdn",
+          "kind": "http"
+        },
+        {
+          "id": "cdn-lb",
+          "from": "cdn",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 16000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform",
+      "params": {
+        "staticShare": 0.6,
+        "staticObjects": 10000
+      }
+    },
+    "faults": [],
+    "seed": 8
+  },
+  "expect": {
+    "peakBusy": {
+      "<=": 0.5
+    },
+    "cdnHitRatio": {
+      ">=": 0.9
+    },
+    "p50": {
+      "<=": 7
+    },
+    "availability": {
+      ">=": 0.999
+    }
+  }
+}

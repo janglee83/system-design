@@ -3,9 +3,11 @@
 //! constants, so every number is overridable per run.
 
 pub mod cache;
+pub mod cdn;
 mod client;
 mod kv_store;
 mod lb;
+mod object_storage;
 pub mod postgres;
 mod queue;
 mod serve;
@@ -199,11 +201,13 @@ pub trait ComponentModel: Sync {
 }
 
 /// Sorted by kind so listings are stable.
-static REGISTRY: [&dyn ComponentModel; 9] = [
+static REGISTRY: [&dyn ComponentModel; 11] = [
+    &cdn::Cdn,
     &client::Client,
     &kv_store::KvStore,
     &lb::LoadBalancer,
     &cache::MEMCACHED,
+    &object_storage::ObjectStorage,
     &postgres::Postgres,
     &queue::Queue,
     &cache::REDIS,
@@ -323,10 +327,12 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
+                "cdn",
                 "client",
                 "kv-store",
                 "lb",
                 "memcached",
+                "object-storage",
                 "postgres",
                 "queue",
                 "redis",

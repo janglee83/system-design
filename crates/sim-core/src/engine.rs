@@ -2,6 +2,7 @@
 
 use crate::calibration::*;
 use crate::components::cache::{self, Layout};
+use crate::components::cdn;
 use crate::components::{
     self, effective_capacity, effective_cost, ComponentModel, Role, Routing, StepCtx, CLASSES, R,
     S, W,
@@ -113,6 +114,8 @@ pub(crate) struct Engine<'a> {
     pub(crate) static_share: f64,
     cache_ops: f64,
     peak_queue_depth: f64,
+    static_at_edge: f64,
+    static_hits: f64,
     cache_lookups: f64,
     cache_hits: f64,
 }
@@ -197,6 +200,15 @@ impl<'a> Engine<'a> {
                 n.ok = [1.0; CLASSES];
                 n.okd = [1.0; CLASSES];
             }
+            if n.role == Role::Edge {
+                // Static rate at the base traffic, shared by the CDN entries (R9).
+                let w = &input.workload;
+                let share = w.params.get("staticShare").copied().unwrap_or(0.0);
+                let objects = w.params.get("staticObjects").copied().unwrap_or(10_000.0);
+                let edges = sorted.iter().filter(|x| x.kind == "cdn").count().max(1) as f64;
+                let rate = w.base_rps * (1.0 - w.write_ratio) * share / edges;
+                n.base_hit = cdn::hit_ratio(rate, objects, cdn::ttl_s(node), cal.cache_key_skew);
+            }
         }
 
         let mut edges: Vec<&Edge> = input.graph.edges.iter().collect();
@@ -243,6 +255,8 @@ impl<'a> Engine<'a> {
             static_share,
             cache_ops: 0.0,
             peak_queue_depth: 0.0,
+            static_at_edge: 0.0,
+            static_hits: 0.0,
             cache_lookups: 0.0,
             cache_hits: 0.0,
         }
@@ -337,7 +351,20 @@ impl<'a> Engine<'a> {
         let n = &self.nodes[i];
         let all = [1.0; CLASSES];
         match n.routing {
-            Routing::Terminal | Routing::Queue | Routing::Edge => Vec::new(),
+            Routing::Terminal | Routing::Queue => Vec::new(),
+            Routing::Edge => {
+                if n.children.is_empty() {
+                    return Vec::new();
+                }
+                // Static hits stay at the edge; everything else goes to the origin.
+                let hit = if n.instances_up > 0 { n.base_hit } else { 0.0 };
+                vec![Stage {
+                    kind: StageKind::Http,
+                    targets: equal(n.children.clone()),
+                    frac: [1.0, 1.0, 1.0 - hit],
+                    hit,
+                }]
+            }
             Routing::Client => {
                 if n.children.is_empty() {
                     return Vec::new();
@@ -482,6 +509,10 @@ impl<'a> Engine<'a> {
         }
         let stages = self.stages(i);
         let served = self.nodes[i].served;
+        if self.nodes[i].routing == Routing::Edge {
+            self.static_at_edge += served[S];
+            self.static_hits += served[S] * self.nodes[i].base_hit;
+        }
         for st in &stages {
             if st.kind == StageKind::Cache {
                 self.cache_lookups += served[R];
@@ -679,6 +710,13 @@ impl<'a> Engine<'a> {
                 }
             }),
             peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
+            cdn_hit_ratio: self.nodes.iter().any(|n| n.role == Role::Edge).then(|| {
+                if self.static_at_edge > 0.0 {
+                    self.static_hits / self.static_at_edge
+                } else {
+                    0.0
+                }
+            }),
             lost_messages: has_queue.then(|| {
                 self.nodes
                     .iter()

@@ -1,0 +1,58 @@
+{
+  "id": "cdn-offloads-static-without",
+  "description": "60% of reads are static files served by two web servers: they run close to their limit.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 16000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform",
+      "params": {
+        "staticShare": 0.6,
+        "staticObjects": 10000
+      }
+    },
+    "faults": [],
+    "seed": 8
+  },
+  "expect": {
+    "peakBusy": {
+      ">=": 0.8
+    },
+    "availability": {
+      ">=": 0.999
+    }
+  }
+}

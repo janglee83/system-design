@@ -118,14 +118,20 @@ impl Engine<'_> {
         let now = self.now_ms;
         let failover_ms = self.cal.pg_failover_ms;
         let n = &mut self.nodes[i];
-        // Every kind below loses one instance.
-        n.instances_up -= 1;
+        // A managed bucket fails as a whole (regional outage); every other kind loses one
+        // instance.
+        if kind == FaultKind::ObjectStorageDown {
+            n.instances_up = 0;
+        } else {
+            n.instances_up -= 1;
+        }
         let remaining = f64::from(n.instances_up);
         let code = match kind {
             FaultKind::InstanceDown => "instance.down",
             FaultKind::LbNodeDown => "lb.node-down",
             FaultKind::CacheDown => "cache.down",
             FaultKind::KvNodeDown => "kv.node-down",
+            FaultKind::ObjectStorageDown => "object-storage.down",
             FaultKind::BrokerDown => {
                 if n.instances_up == 0 && n.queue > 0.0 {
                     // The last broker took its backlog with it.
@@ -280,7 +286,7 @@ mod tests {
     #[test]
     fn unsupported_kinds_are_reported_not_applied() {
         let mut i = input(web_tier(2, 2), 1_000.0);
-        i.faults = vec![fault(FaultKind::ObjectStorageDown, None, 1_000)];
+        i.faults = vec![fault(FaultKind::ThirdPartyDown, None, 1_000)];
         let r = simulate(&i).unwrap();
         assert!(codes(&r).contains(&"fault.unsupported"));
         assert!(r.metrics.availability > 0.999);

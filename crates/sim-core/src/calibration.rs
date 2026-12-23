@@ -54,6 +54,13 @@ pub struct Calibration {
     pub worker_jobs_per_vcpu: f64,
     pub worker_service_ms: f64,
     pub worker_queue_seconds: f64,
+    pub cdn_rps_per_node: f64,
+    pub cdn_service_ms: f64,
+    pub cdn_cost_per_month: f64,
+    pub obj_rps_per_node: f64,
+    pub obj_service_ms: f64,
+    pub obj_queue_seconds: f64,
+    pub obj_cost_per_month: f64,
 }
 
 impl Default for Calibration {
@@ -138,6 +145,21 @@ impl Default for Calibration {
             worker_service_ms: 50.0,
             // Seconds of jobs a worker holds locally (prefetched or waiting) before it refuses more.
             worker_queue_seconds: 0.1,
+            // Requests per second one CDN entry (a provider's edge network) absorbs; effectively unlimited
+            // at lesson scale.
+            cdn_rps_per_node: 1_000_000.0,
+            // Time for the edge to answer: edges sit close to users, so a hit is one short round trip.
+            cdn_service_ms: 5.0,
+            // Monthly price of one CDN entry at lesson traffic (flat; bandwidth pricing is a later gap).
+            cdn_cost_per_month: 20.0,
+            // Reads per second one object-storage endpoint serves (order of a cloud bucket prefix's GET rate).
+            obj_rps_per_node: 5_500.0,
+            // Time to fetch one object (first byte) from object storage.
+            obj_service_ms: 20.0,
+            // Seconds of requests an object-storage endpoint holds before it throttles.
+            obj_queue_seconds: 0.05,
+            // Monthly price of one object-storage bucket at lesson scale (storage and requests, flat).
+            obj_cost_per_month: 25.0,
         }
     }
 }
@@ -193,6 +215,13 @@ impl Calibration {
                 worker_jobs_per_vcpu,
                 worker_service_ms,
                 worker_queue_seconds,
+                cdn_rps_per_node,
+                cdn_service_ms,
+                cdn_cost_per_month,
+                obj_rps_per_node,
+                obj_service_ms,
+                obj_queue_seconds,
+                obj_cost_per_month,
             );
         }
         c
@@ -223,6 +252,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("kvOpsPerNode", o.kv_ops_per_node),
         ("queueRpsPerInstance", o.queue_rps_per_instance),
         ("workerJobsPerVcpu", o.worker_jobs_per_vcpu),
+        ("cdnRpsPerNode", o.cdn_rps_per_node),
+        ("objRpsPerNode", o.obj_rps_per_node),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -250,6 +281,11 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("queueCostPerInstance", o.queue_cost_per_instance),
         ("workerServiceMs", o.worker_service_ms),
         ("workerQueueSeconds", o.worker_queue_seconds),
+        ("cdnServiceMs", o.cdn_service_ms),
+        ("cdnCostPerMonth", o.cdn_cost_per_month),
+        ("objServiceMs", o.obj_service_ms),
+        ("objQueueSeconds", o.obj_queue_seconds),
+        ("objCostPerMonth", o.obj_cost_per_month),
     ];
     let unit_open = [
         (
