@@ -511,11 +511,7 @@ impl<'a> Runner<'a> {
     fn label(r: &RunRef, over: Override<'_>) -> String {
         match over {
             None => r.label(),
-            Some((c, v)) => format!(
-                "{}+{c}={}",
-                r.label(),
-                serde_json::to_string(v).unwrap_or_default()
-            ),
+            Some((c, v)) => format!("{}+{c}={}", r.label(), show(v)),
         }
     }
 
@@ -584,6 +580,18 @@ impl<'a> Runner<'a> {
     }
 }
 
+/// A control value for labels and details: whole numbers without `.0`.
+fn show(v: &ConfigValue) -> String {
+    match serde_json::to_value(v) {
+        Ok(Value::Number(n)) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e15 => format!("{}", f as i64),
+            _ => n.to_string(),
+        },
+        Ok(other) => other.to_string(),
+        Err(_) => String::new(),
+    }
+}
+
 fn holds(op: CmpOp, left: f64, right: f64) -> bool {
     match op {
         CmpOp::Lt => left < right,
@@ -637,9 +645,82 @@ fn check_compare(
     None
 }
 
+fn trend_holds(t: Trend, series: &[f64]) -> bool {
+    series.windows(2).all(|w| match t {
+        Trend::Increasing => w[1] > w[0],
+        Trend::Decreasing => w[1] < w[0],
+        Trend::NonIncreasing => w[1] <= w[0],
+        Trend::NonDecreasing => w[1] >= w[0],
+    })
+}
+
+fn check_sweep(
+    path: &str,
+    c: &SweepClaim,
+    seeds: &[u32],
+    runner: &mut Runner<'_>,
+) -> Option<WorkflowIssue> {
+    let issue = |code: &str| WorkflowIssue::new(code, path).id(c.id.clone());
+    let options = match &runner.target {
+        Target::Challenge(_) => {
+            return Some(
+                issue(wcodes::CLAIM_PARSE)
+                    .field("type")
+                    .detail("sweeps are for lessons"),
+            )
+        }
+        Target::Lesson { exp, .. } => match exp.controls.iter().find(|x| x.id == c.control) {
+            None => {
+                return Some(
+                    issue(wcodes::CLAIM_UNKNOWN_CONTROL)
+                        .field("control")
+                        .detail(c.control.clone()),
+                )
+            }
+            Some(ctrl) => ctrl.options.clone(),
+        },
+    };
+    for &seed in seeds {
+        let mut series = vec![];
+        for o in &options {
+            match runner.metric(&c.from, Some((&c.control, o)), seed, &c.metric) {
+                Ok(v) => series.push(v),
+                Err(e) => {
+                    return Some(
+                        issue(wcodes::CLAIM_TREND_FAILS)
+                            .field(c.metric.clone())
+                            .detail(e),
+                    )
+                }
+            }
+        }
+        if !trend_holds(c.trend, &series) {
+            let shown: Vec<String> = options
+                .iter()
+                .zip(&series)
+                .map(|(o, v)| format!("{}={v}", show(o)))
+                .collect();
+            let mut detail = format!("{}: {}", c.control, shown.join(", "));
+            if seeds.len() > 1 {
+                detail.push_str(&format!(" seed={seed}"));
+            }
+            return Some(
+                issue(wcodes::CLAIM_TREND_FAILS)
+                    .field(c.metric.clone())
+                    .detail(detail),
+            );
+        }
+    }
+    None
+}
+
 fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<WorkflowIssue> {
     let mut issues = vec![];
     for claim in &file.claims {
+        if let (Claim::Sweep(c), Target::Challenge(_)) = (claim, &runner.target) {
+            issues.extend(check_sweep(path, c, &file.seeds, runner));
+            continue;
+        }
         let refs: Vec<(&str, &RunRef)> = match claim {
             Claim::Compare(c) => vec![("left", &c.left), ("right", &c.right)],
             Claim::Sweep(c) => vec![("from", &c.from)],
@@ -660,7 +741,7 @@ fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<Wor
         }
         match claim {
             Claim::Compare(c) => issues.extend(check_compare(path, c, &file.seeds, runner)),
-            Claim::Sweep(_) => {}
+            Claim::Sweep(c) => issues.extend(check_sweep(path, c, &file.seeds, runner)),
         }
     }
     issues
@@ -1083,5 +1164,84 @@ mod tests {
         let r = check_claims(&t, &set_of(&[good_file()]), false);
         let it = item(&r, "l0-fx-capacity");
         assert!(it.issues.is_empty() && it.runs.is_empty(), "{it:?}");
+    }
+
+    fn sweep(control: &str, from: &str, metric: &str, trend: &str) -> serde_json::Value {
+        let mut v = good_file();
+        v["claims"][0] = json!({"id": "sw", "type": "sweep", "control": control,
+            "from": from, "metric": metric, "trend": trend});
+        v
+    }
+
+    #[test]
+    fn a_sweep_that_holds_passes_and_runs_every_option_in_order() {
+        let r = check_claims(
+            &good_tree(),
+            &set_of(&[sweep("cpu", "choice:B", "p95", "non-increasing")]),
+            false,
+        );
+        assert_eq!(r.failed, 0, "{r:#?}");
+        let labels: Vec<&str> = item(&r, "l0-fx-capacity")
+            .runs
+            .iter()
+            .map(|x| x.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            vec![
+                "choice:B+cpu=1@seed1",
+                "choice:B+cpu=2@seed1",
+                "choice:B+cpu=4@seed1"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sweep_against_the_data_fails_with_the_series() {
+        let r = check_claims(
+            &good_tree(),
+            &set_of(&[sweep("cpu", "choice:B", "p95", "increasing")]),
+            false,
+        );
+        let i = &item(&r, "l0-fx-capacity").issues[0];
+        assert_eq!(i.code, wcodes::CLAIM_TREND_FAILS);
+        assert_eq!(i.id.as_deref(), Some("sw"));
+        assert_eq!(i.field.as_deref(), Some("p95"));
+        let d = i.detail.as_deref().unwrap();
+        assert!(d.starts_with("cpu: 1=953.86"), "{d}");
+        assert!(d.contains(", 2=4.67"), "{d}");
+    }
+
+    #[test]
+    fn strict_and_loose_trends() {
+        // requestsRejected over cpu from B: 21391, 0, 0 -> non-increasing holds, decreasing not.
+        let ok = sweep("cpu", "choice:B", "requestsRejected", "non-increasing");
+        assert_eq!(check_claims(&good_tree(), &set_of(&[ok]), false).failed, 0);
+        let strict = sweep("cpu", "choice:B", "requestsRejected", "decreasing");
+        assert_eq!(
+            check_claims(&good_tree(), &set_of(&[strict]), false).failed,
+            1
+        );
+        let up = sweep("cpu", "choice:B", "throughputRps", "non-decreasing");
+        assert_eq!(check_claims(&good_tree(), &set_of(&[up]), false).failed, 0);
+    }
+
+    #[test]
+    fn unknown_control_and_sweeps_on_challenges() {
+        let r = check_claims(
+            &good_tree(),
+            &set_of(&[sweep("ram", "choice:B", "p95", "increasing")]),
+            false,
+        );
+        let i = &item(&r, "l0-fx-capacity").issues[0];
+        assert_eq!(i.code, wcodes::CLAIM_UNKNOWN_CONTROL);
+        assert_eq!(i.field.as_deref(), Some("control"));
+        let shop = json!({"formatVersion": 1, "item": "c-l0-fx-shop", "claims": [
+            {"id": "sw", "type": "sweep", "control": "cpu", "from": "mode:standard/reference",
+             "metric": "p95", "trend": "increasing"}]});
+        let r = check_claims(&good_tree(), &set_of(&[shop]), false);
+        let i = &item(&r, "c-l0-fx-shop").issues[0];
+        assert_eq!(i.code, wcodes::CLAIM_PARSE);
+        assert_eq!(i.detail.as_deref(), Some("sweeps are for lessons"));
     }
 }
