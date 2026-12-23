@@ -6,6 +6,13 @@ services:
     environment:
       # Visual baselines (apps/web/e2e/visual.spec.ts) run only inside this container.
       SD_E2E_CONTAINER: "1"
+      # Sub-project 6: the Postgres tests create throwaway databases through this URL. DATABASE_URL is
+      # deliberately not set here, so the app runs with accounts off unless a command sets it.
+      SD_TEST_DATABASE_ADMIN_URL: "postgres://sd:sd-dev-only@db:5432/postgres"
+      SD_DEV_DATABASE_URL: "postgres://sd:sd-dev-only@db:5432/sd"
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       - .:/work
       - cargo-target:/work/target
@@ -25,6 +32,23 @@ services:
     # is bound to 127.0.0.1, so the dev server is never reachable from the network.
     ports:
       - "127.0.0.1:3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+  # Sub-project 6. Local-only throwaway credentials; no host port, so parallel worktrees never collide.
+  db:
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: sd
+      POSTGRES_PASSWORD: sd-dev-only
+      POSTGRES_DB: sd
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sd -d sd"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
 
 volumes:
   cargo-target:
@@ -36,3 +60,4 @@ volumes:
   node-modules-web:
   web-next:
   pnpm-store:
+  db-data:

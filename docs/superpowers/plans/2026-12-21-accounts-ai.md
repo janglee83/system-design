@@ -450,4 +450,19 @@ Superseded by the integration plan `docs/superpowers/plans/2026-12-23-integratio
 
 ## Appendix: pinned server dependency versions
 
-Filled in Task 2 from the registry check (package, version, publish date, note).
+Checked from the dev container on 2026-12-23 (`pnpm view <pkg> time --json`): the newest release published before 2026-12-09.
+
+| Package | Version | Published | Note |
+|---|---|---|---|
+| drizzle-orm | 0.45.4 | 2026-10-08 | |
+| drizzle-kit | 0.31.11 | 2026-09-21 | dev |
+| pg | 8.23.1 | 2026-09-30 | |
+| @types/pg | 8.23.1 | 2026-08-17 | dev |
+| arctic | 3.7.0 | 2025-05-21 | |
+| @node-rs/argon2 | 2.2.2 | 2026-10-06 | prebuilt binaries, no install script |
+| @anthropic-ai/sdk | 1.18.0 | 2026-12-07 | 1.25.0 is too new |
+| server-only | 0.0.1 | 2022-09-03 | |
+| fast-check | 4.11.0 | 2026-11-21 | dev; 5.x is too new |
+| postgres image | 17.12-alpine | — | compose `db` |
+
+Deviation from spec §10 (Task 2): compose sets `SD_TEST_DATABASE_ADMIN_URL` and `SD_DEV_DATABASE_URL` on `dev`, not `DATABASE_URL`, so every existing command and e2e keeps running with accounts off (R9); commands that need accounts set `DATABASE_URL` explicitly.

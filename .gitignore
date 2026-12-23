@@ -17,3 +17,7 @@ apps/web/blob-report/
 apps/web/src/engine/wasm-url.ts
 apps/web/public/engine/
 apps/web/tsconfig.tsbuildinfo
+.env
+.env.local
+.env.*.local
+!apps/web/.env.example
