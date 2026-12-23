@@ -55,6 +55,9 @@ const config = [
             "src/lab/model/x.test.ts",
             "src/test/x.ts",
             "app/x.tsx",
+            // Sub-project 6 boundary rules (src/server/lint-rules.test.ts).
+            "src/server/x.ts",
+            "src/features/account/x.ts",
           ],
         },
         tsconfigRootDir: root,
@@ -65,7 +68,7 @@ const config = [
   {
     // The Node build of the engine is for tests only; the app uses @sd/sim/web in the worker.
     files: ["**/*.{ts,tsx,mjs}"],
-    ignores: ["**/*.test.{ts,tsx}", "src/test/**", "e2e/**", "scripts/**"],
+    ignores: ["**/*.test.{ts,tsx}", "src/test/**", "e2e/**", "scripts/**", "src/server/**"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -86,6 +89,39 @@ const config = [
       "no-restricted-imports": [
         "error",
         { paths: [{ name: "@sd/sim/node", message: "Tests only. Runtime code uses @sd/sim/web inside the engine worker." }] },
+      ],
+    },
+  },
+  {
+    // Sub-project 6: server code may run the Node engine build (the server re-verifies attempts),
+    // still imports zod through @/lib/zod, and never builds SQL from strings.
+    files: ["src/server/**/*.ts"],
+    ignores: ["**/*.test.ts", "src/server/db/test-db.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [{ name: "zod", message: "Import z from @/lib/zod (jitless, so the CSP sees no eval probe)." }] },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        { selector: "MemberExpression[object.name='sql'][property.name='raw']", message: "No raw SQL: use Drizzle's query builder or the sql tagged template." },
+      ],
+    },
+  },
+  {
+    // Sub-project 6: browser code under src/ never imports server modules (server-only guards app/).
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/server/**", "**/*.test.{ts,tsx}", "src/test/**", "src/lib/zod.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "@sd/sim/node", message: "Tests only. Runtime code uses @sd/sim/web inside the engine worker." },
+            { name: "zod", message: "Import z from @/lib/zod (jitless, so the CSP sees no eval probe)." },
+          ],
+          patterns: [{ group: ["@/server", "@/server/*"], message: "Server modules stay on the server (sub-project 6)." }],
+        },
       ],
     },
   },
