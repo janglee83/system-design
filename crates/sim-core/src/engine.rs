@@ -8,6 +8,7 @@ use crate::components::{
 };
 use crate::components::{api_gateway, cdn};
 use crate::dynamics::autoscale::Autoscaler;
+use crate::dynamics::retries::RetryState;
 use crate::faults::FaultQueue;
 use crate::histogram::Histogram;
 use crate::rng::Pcg32;
@@ -74,6 +75,16 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
                 Autoscaler::new(min, max, target, unit)
             },
         ),
+        retry: n
+            .config
+            .get("retries")
+            .and_then(ConfigValue::as_f64)
+            .filter(|&r| r >= 1.0)
+            .map(|r| {
+                let exponential =
+                    n.config.get("retryBackoff").and_then(ConfigValue::as_str) != Some("fixed");
+                RetryState::new(r as u8, exponential)
+            }),
     }
 }
 
@@ -145,6 +156,7 @@ pub(crate) struct Engine<'a> {
     pub(crate) tick_stages: Vec<Vec<Stage>>,
     peak_queue_depth: f64,
     pub(crate) peak_instances: f64,
+    tick_no: u32,
     static_at_edge: f64,
     static_hits: f64,
     cache_lookups: f64,
@@ -284,6 +296,7 @@ impl<'a> Engine<'a> {
             tick_stages: Vec::new(),
             peak_queue_depth: 0.0,
             peak_instances: 0.0,
+            tick_no: 0,
             static_at_edge: 0.0,
             static_hits: 0.0,
             cache_lookups: 0.0,
@@ -322,6 +335,7 @@ impl<'a> Engine<'a> {
     pub fn run(&mut self) {
         for k in 0..self.ticks {
             self.now_ms = f64::from(k) * TICK_MS;
+            self.tick_no = k;
             self.tick();
             if k % self.trace_every == 0 {
                 self.sample_trace();
@@ -359,6 +373,15 @@ impl<'a> Engine<'a> {
             if self.static_share > 0.0 {
                 n.inflow[S] = n.inflow[R] * self.static_share;
                 n.inflow[R] -= n.inflow[S];
+            }
+            if let Some(r) = n.retry.as_mut() {
+                r.this_tick = vec![(0, n.inflow)];
+                for (attempt, amount) in r.take_due(self.tick_no) {
+                    for (slot, x) in n.inflow.iter_mut().zip(amount) {
+                        *slot += x;
+                    }
+                    r.this_tick.push((attempt, amount));
+                }
             }
         }
 
@@ -672,6 +695,10 @@ impl<'a> Engine<'a> {
         let timeout = self.timeout_ms();
         for k in 0..self.clients.len() {
             let c = self.clients[k];
+            if self.nodes[c].retry.is_some() {
+                self.book_with_retries(c, timeout);
+                continue;
+            }
             let lat = self.nodes[c].path_lat;
             let prev = self.nodes[c].prev_path_lat.replace(lat).unwrap_or(lat);
             let (g, ok, okd) = {
@@ -712,6 +739,72 @@ impl<'a> Engine<'a> {
                 }
             }
         }
+    }
+
+    /// Books a client that retries (R13): each attempt group shares this tick's outcome
+    /// fractions; failed attempts are rescheduled until their last attempt.
+    fn book_with_retries(&mut self, c: usize, timeout: f64) {
+        let lat = self.nodes[c].path_lat;
+        let prev = self.nodes[c].prev_path_lat.replace(lat).unwrap_or(lat);
+        let (g, ok, okd) = {
+            let n = &self.nodes[c];
+            (n.inflow, n.ok, n.okd)
+        };
+        let generated: f64 = g.iter().sum();
+        if generated <= 0.0 {
+            return;
+        }
+        let mut unreach = 0.0;
+        let mut rej = 0.0;
+        let (mut lat_m, mut prev_m) = (0.0, 0.0);
+        for k in 0..CLASSES {
+            unreach += g[k] * (1.0 - okd[k]);
+            rej += g[k] * (okd[k] - ok[k]);
+            lat_m += g[k] * lat[k];
+            prev_m += g[k] * prev[k];
+        }
+        let (fu, fr) = (unreach / generated, rej / generated);
+        let fg = (1.0 - fu - fr).max(0.0);
+        let (lat_m, prev_m) = (lat_m / generated, prev_m / generated);
+        let (lo, hi) = (prev_m.min(lat_m), prev_m.max(lat_m));
+        let tf = timed_out_fraction(lo, hi, timeout);
+        let base = self.cal.retry_base_ms;
+        let tick = self.tick_no;
+        let mut r = self.nodes[c].retry.take().expect("checked by caller");
+        for (attempt, amount) in std::mem::take(&mut r.this_tick) {
+            let a: f64 = amount.iter().sum();
+            if a <= 0.0 {
+                continue;
+            }
+            if attempt == 0 {
+                self.totals.total += a;
+            }
+            let good = a * fg * (1.0 - tf);
+            let mix = [a * fu, a * fr, a * fg * tf];
+            let failed: f64 = mix.iter().sum();
+            self.totals.ok += good;
+            spread(&mut self.hist, lo, hi.min(timeout), good);
+            if attempt < r.max && failed > 0.0 {
+                let due = tick + r.backoff_ticks(attempt + 1, base, TICK_MS);
+                let entry = r
+                    .schedule
+                    .entry((due, attempt + 1))
+                    .or_insert(([0.0; CLASSES], [0.0; 3]));
+                for k in 0..CLASSES {
+                    entry.0[k] += amount[k] * failed / a;
+                }
+                for (m, x) in entry.1.iter_mut().zip(mix) {
+                    *m += x;
+                }
+                r.sent += failed;
+            } else {
+                self.totals.unreachable += mix[0];
+                self.totals.rejected += mix[1];
+                self.totals.timed_out += mix[2];
+                spread(&mut self.hist, lo.max(timeout), hi, mix[2]);
+            }
+        }
+        self.nodes[c].retry = Some(r);
     }
 
     /// Books `good` answered requests whose latency moved from `prev` to `lat` this tick.
@@ -755,7 +848,18 @@ impl<'a> Engine<'a> {
         seen
     }
 
-    pub fn finish(self) -> SimResult {
+    pub fn finish(mut self) -> SimResult {
+        // Retries still waiting when the run ends: booked by how their last attempt failed.
+        let mut retries_sent = None;
+        for n in &self.nodes {
+            if let Some(r) = &n.retry {
+                let [u, rj, to] = r.leftover();
+                self.totals.unreachable += u;
+                self.totals.rejected += rj;
+                self.totals.timed_out += to;
+                *retries_sent.get_or_insert(0.0) += r.sent;
+            }
+        }
         let t = &self.totals;
         let duration_s = f64::from(self.input.duration_ms.max(1)) / 1000.0;
         let spof_count = self
@@ -801,6 +905,7 @@ impl<'a> Engine<'a> {
                 }
             }),
             peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
+            retries_sent,
             peak_instances: self
                 .nodes
                 .iter()

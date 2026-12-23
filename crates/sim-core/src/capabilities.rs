@@ -56,13 +56,13 @@ pub const CONDITIONAL_METRICS: &[&str] = &[
 pub const WORKLOAD_PARAMS: &[&str] = &["staticObjects", "staticShare"];
 
 /// Dynamic features (spec 6.3) this build simulates, beside database failover.
-pub const DYNAMIC: &[&str] = &["autoscaling"];
+pub const DYNAMIC: &[&str] = &["autoscaling", "retries"];
 
 /// Behaviors (spec 6.4) this build simulates.
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 58] = [
+pub const CALIBRATION_FIELDS: [&str; 59] = [
     "autoscaleCooldownMs",
     "autoscaleIntervalMs",
     "autoscaleWarmupMs",
@@ -108,6 +108,7 @@ pub const CALIBRATION_FIELDS: [&str; 58] = [
     "queueCostPerInstance",
     "queueRpsPerInstance",
     "queueServiceMs",
+    "retryBaseMs",
     "slowInstanceFactor",
     "thirdPartySlowFactor",
     "tpCostPerMonth",

@@ -1,4 +1,4 @@
-use super::{meta, Capacity, ComponentMeta, ComponentModel, Role};
+use super::{meta, Capacity, ComponentMeta, ComponentModel, ConfigField, Role};
 use crate::calibration::Calibration;
 use crate::types::Node;
 
@@ -9,7 +9,18 @@ impl ComponentModel for Client {
         "client"
     }
     fn meta(&self) -> ComponentMeta {
-        meta("client", "general", Role::Client, &[], false, vec![], &[])
+        meta(
+            "client",
+            "general",
+            Role::Client,
+            &[],
+            false,
+            vec![
+                ConfigField::integer("retries", 0.0, 0.0, 5.0),
+                ConfigField::choice("retryBackoff", "exponential", &["fixed", "exponential"]),
+            ],
+            &[],
+        )
     }
     fn capacity_per_instance(&self, _node: &Node, _cal: &Calibration) -> Capacity {
         Capacity {

@@ -1,0 +1,64 @@
+{
+  "id": "retries-amplify-overload-with",
+  "description": "The same surge with clients retrying up to 3 times: timed-out and rejected requests come back while the servers still work on the old ones, so load grows, far more requests are rejected and fewer succeed than without retries.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client",
+          "config": {
+            "retries": 3,
+            "retryBackoff": "exponential"
+          }
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 12000,
+      "arrivals": "uniform",
+      "clientTimeoutMs": 300,
+      "surge": {
+        "factor": 2,
+        "atMs": 2000,
+        "durationMs": 5000
+      }
+    },
+    "seed": 14
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.28
+    },
+    "requestsRejected": {
+      ">=": 50000
+    },
+    "retriesSent": {
+      ">=": 100000
+    }
+  }
+}

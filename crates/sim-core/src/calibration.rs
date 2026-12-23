@@ -75,6 +75,7 @@ pub struct Calibration {
     pub autoscale_interval_ms: f64,
     pub autoscale_warmup_ms: f64,
     pub autoscale_cooldown_ms: f64,
+    pub retry_base_ms: f64,
 }
 
 impl Default for Calibration {
@@ -208,6 +209,8 @@ impl Default for Calibration {
             autoscale_warmup_ms: 20_000.0,
             // Quiet time after any scaling action before the autoscaler may remove an instance.
             autoscale_cooldown_ms: 10_000.0,
+            // Wait before the first retry; exponential backoff doubles it for each further attempt.
+            retry_base_ms: 100.0,
         }
     }
 }
@@ -284,6 +287,7 @@ impl Calibration {
                 autoscale_interval_ms,
                 autoscale_warmup_ms,
                 autoscale_cooldown_ms,
+                retry_base_ms,
             );
         }
         c
@@ -361,6 +365,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("dbStallMs", o.db_stall_ms),
         ("autoscaleWarmupMs", o.autoscale_warmup_ms),
         ("autoscaleCooldownMs", o.autoscale_cooldown_ms),
+        ("retryBaseMs", o.retry_base_ms),
     ];
     let unit_open = [
         (

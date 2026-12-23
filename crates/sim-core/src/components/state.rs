@@ -61,6 +61,8 @@ pub struct NodeState {
     pub(crate) stall_until: Option<f64>,
     /// Autoscaled nodes only (R16).
     pub(crate) autoscaler: Option<crate::dynamics::autoscale::Autoscaler>,
+    /// Clients with retries only (R13).
+    pub(crate) retry: Option<crate::dynamics::retries::RetryState>,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }
