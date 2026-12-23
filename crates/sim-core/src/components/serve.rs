@@ -10,6 +10,17 @@ pub fn serve_queue(n: &mut NodeState, ctx: &mut StepCtx) {
     if let Some(until) = n.stall_until {
         if ctx.now_ms < until {
             stall(n, until - ctx.now_ms);
+            if n.rejected > 0.0 && !n.overload_reported {
+                n.overload_reported = true;
+                let mut params = BTreeMap::new();
+                params.insert("busy".to_string(), n.busy);
+                ctx.events.push(SimEvent {
+                    at_ms: ctx.now_ms as u32,
+                    node: Some(n.id.clone()),
+                    code: "node.overloaded".into(),
+                    params,
+                });
+            }
             return;
         }
         n.stall_until = None;

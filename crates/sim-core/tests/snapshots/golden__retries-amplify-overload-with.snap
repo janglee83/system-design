@@ -32,7 +32,7 @@ expression: result.metrics
   "inboxWritesPerSec": null,
   "lostSessions": null,
   "requestsThrottled": null,
-  "retriesSent": 400020.0,
+  "retriesSent": 391620.0,
   "cacheHitRatio": null,
   "cdnHitRatio": null,
   "peakInstances": null

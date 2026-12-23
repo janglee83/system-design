@@ -176,8 +176,6 @@ pub(crate) struct Engine<'a> {
     peak_queue_depth: f64,
     pub(crate) peak_instances: f64,
     tick_no: u32,
-    /// New requests per second sent by all clients this tick (for per-client limits).
-    client_rps: f64,
     throttled: f64,
     /// Behaviors (R17): friends per user, id effects and inbox writes so far.
     pub(crate) friends_per_user: f64,
@@ -348,7 +346,6 @@ impl<'a> Engine<'a> {
             peak_queue_depth: 0.0,
             peak_instances: 0.0,
             tick_no: 0,
-            client_rps: 0.0,
             throttled: 0.0,
             friends_per_user: input
                 .workload
@@ -423,7 +420,6 @@ impl<'a> Engine<'a> {
             }
         };
         let write_ratio = self.write_ratio();
-        self.client_rps = generated * 1000.0 / TICK_MS;
 
         for n in &mut self.nodes {
             n.inflow = [0.0; CLASSES];
@@ -441,6 +437,7 @@ impl<'a> Engine<'a> {
             if let Some(r) = n.retry.as_mut() {
                 r.this_tick = vec![(0, n.inflow)];
                 for (attempt, amount) in r.take_due(self.tick_no) {
+                    r.sent += amount.iter().sum::<f64>();
                     for (slot, x) in n.inflow.iter_mut().zip(amount) {
                         *slot += x;
                     }
@@ -632,6 +629,7 @@ impl<'a> Engine<'a> {
         n.lat_ms = 0.0;
         n.fail_reject = [0.0; CLASSES];
         n.fail_down = [0.0; CLASSES];
+        n.throttle = 0.0;
 
         if n.role == Role::Client {
             n.served = n.inflow;
@@ -643,11 +641,11 @@ impl<'a> Engine<'a> {
             return;
         }
         // Per-client rate limit at an entry (R15): clients are uniform, so the excess share of
-        // each client's rate is turned away before serving.
-        n.throttle = 0.0;
-        if n.rate_limit_rpm > 0.0 && self.client_rps > 0.0 {
+        // each client's rate (as this entry sees it, retries included) is turned away.
+        let arriving_now: f64 = n.inflow.iter().sum();
+        if n.rate_limit_rpm > 0.0 && n.is_entry && arriving_now > 0.0 {
             let clients = f64::from(self.input.workload.clients.max(1));
-            let per_client = self.client_rps / clients;
+            let per_client = arriving_now * 1000.0 / TICK_MS / clients;
             let theta = (1.0 - n.rate_limit_rpm / 60.0 / per_client).max(0.0);
             if theta > 0.0 {
                 let arriving: f64 = n.inflow.iter().sum();
@@ -834,8 +832,10 @@ impl<'a> Engine<'a> {
                 let pass = b.pass(&self.cal);
                 let (mut failed, mut total) = (0.0, 0.0);
                 for (k, d) in down.iter_mut().enumerate() {
-                    total += served[k] * pass;
-                    failed += served[k] * pass * (1.0 - d.0);
+                    if stages.iter().any(|st| st.frac[k] > 0.0) {
+                        total += served[k] * pass;
+                        failed += served[k] * pass * (1.0 - d.0);
+                    }
                     *d = (pass * d.0, pass * d.1 + (1.0 - pass), pass * d.2);
                 }
                 b.record(failed, total);
@@ -955,7 +955,6 @@ impl<'a> Engine<'a> {
                 for (m, x) in entry.1.iter_mut().zip(mix) {
                     *m += x;
                 }
-                r.sent += failed;
             } else {
                 self.totals.unreachable += mix[0];
                 self.totals.rejected += mix[1];
@@ -1038,7 +1037,7 @@ impl<'a> Engine<'a> {
             .nodes
             .iter()
             .map(|n| match &n.autoscaler {
-                Some(a) => a.unit_cost * a.instance_ms / run_ms,
+                Some(a) => a.unit_cost * (a.instance_ms / run_ms),
                 None => n.cost,
             })
             .sum();

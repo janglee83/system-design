@@ -340,7 +340,8 @@ pub struct Metrics {
     pub cache_hit_ratio: Option<f64>,
     /// Share of static requests answered at the CDN edge (R9). Null without a CDN.
     pub cdn_hit_ratio: Option<f64>,
-    /// Most instances up at once on autoscaled nodes (R16). Null without autoscaling.
+    /// Most instances running at once, summed over all autoscaled nodes (R16). Null without
+    /// autoscaling.
     pub peak_instances: Option<f64>,
 }
 }

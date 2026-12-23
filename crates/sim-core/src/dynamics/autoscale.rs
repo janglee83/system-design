@@ -85,7 +85,8 @@ impl Engine<'_> {
             a.busy_sum = 0.0;
             a.busy_ticks = 0;
             let up = n.instances_up;
-            let planned = n.instances_total + a.pending.len() as u32;
+            // Lost instances (instance-down) do not count against the cap, so they get replaced.
+            let planned = up + a.pending.len() as u32;
             if avg > a.target && a.pending.is_empty() && up > 0 {
                 let want = libm::ceil(f64::from(up) * avg / a.target) as u32;
                 let add = want.saturating_sub(up).min(a.max.saturating_sub(planned));
@@ -103,7 +104,7 @@ impl Engine<'_> {
                 }
             } else if avg < a.target * 0.5
                 && a.pending.is_empty()
-                && n.instances_total > a.min
+                && up > a.min
                 && up > 1
                 && now - a.last_action_ms >= cooldown
             {

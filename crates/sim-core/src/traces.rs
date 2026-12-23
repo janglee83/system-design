@@ -74,8 +74,11 @@ impl Engine<'_> {
         steps: &mut Vec<TraceStep>,
     ) -> TraceOutcome {
         debug_assert!(k < CLASSES);
-        // An open or half-open circuit breaker fails some calls before they leave (R14).
-        if let Some(b) = &self.nodes[at].breaker {
+        let stages = self.tick_stages[at].clone();
+        let hops: Vec<_> = stages.into_iter().filter(|s| s.frac[k] > 0.0).collect();
+        // The node has served; an open or half-open circuit breaker fails its
+        // downstream calls fast (R14).
+        if let (Some(b), false) = (&self.nodes[at].breaker, hops.is_empty()) {
             let pass = b.pass(&self.cal);
             if pass < 1.0 && self.trace_rng.next_f64() >= pass {
                 steps.push(TraceStep {
@@ -88,8 +91,7 @@ impl Engine<'_> {
                 return TraceOutcome::Rejected;
             }
         }
-        let stages = self.tick_stages[at].clone();
-        let hops: Vec<_> = stages.into_iter().filter(|s| s.frac[k] > 0.0).collect();
+
         // After a cache stage: a failed lookup always falls through; an answered one goes on
         // only on a miss (review fix: the miss roll depends on the lookup).
         let mut lookup: Option<(bool, f64)> = None;
