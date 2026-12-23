@@ -1,0 +1,72 @@
+{
+  "id": "fanout-on-write-inbox-load",
+  "description": "Each post is copied into 100 friends' inboxes while the user waits: 200 posts a second become 20,000 inbox writes a second and the database overloads.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3,
+          "config": {
+            "fanout": "on-write"
+          }
+        },
+        {
+          "id": "pg",
+          "kind": "postgres",
+          "config": {
+            "readReplicas": 2
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "feed",
+      "baseRps": 2000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform",
+      "params": {
+        "friendsPerUser": 100
+      }
+    },
+    "seed": 17
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.9
+    },
+    "inboxWritesPerSec": {
+      ">=": 15000
+    }
+  }
+}

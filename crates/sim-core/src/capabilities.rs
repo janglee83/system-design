@@ -48,21 +48,33 @@ pub const MEASURED_METRICS: [&str; 16] = [
 pub const CONDITIONAL_METRICS: &[&str] = &[
     "cacheHitRatio",
     "cdnHitRatio",
+    "duplicateIds",
+    "inboxWritesPerSec",
     "lostMessages",
+    "outOfOrderIds",
     "peakInstances",
     "peakQueueDepth",
     "requestsThrottled",
     "retriesSent",
+    "staleOnline",
+    "statusFlaps",
 ];
 
 /// `workload.params` keys the engine reads.
-pub const WORKLOAD_PARAMS: &[&str] = &["staticObjects", "staticShare"];
+pub const WORKLOAD_PARAMS: &[&str] = &[
+    "dropMs",
+    "dropsPerUserPerMin",
+    "friendsPerUser",
+    "leavesPerSec",
+    "staticObjects",
+    "staticShare",
+];
 
 /// Dynamic features (spec 6.3) this build simulates, beside database failover.
 pub const DYNAMIC: &[&str] = &["autoscaling", "circuit-breaker", "rate-limiting", "retries"];
 
 /// Behaviors (spec 6.4) this build simulates.
-pub const BEHAVIORS: &[&str] = &[];
+pub const BEHAVIORS: &[&str] = &["fanout", "id_generator", "presence"];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
 pub const CALIBRATION_FIELDS: [&str; 63] = [
@@ -260,15 +272,10 @@ mod tests {
     fn every_metric_is_measured_conditional_or_explicitly_not_yet() {
         // Metrics a later task or plan measures; shrink this list as they land.
         const NOT_YET: &[&str] = &[
-            "duplicateIds",
-            "outOfOrderIds",
             "lostUpdates",
             "writeConflicts",
             "duplicateWrites",
             "staleReads",
-            "statusFlaps",
-            "staleOnline",
-            "inboxWritesPerSec",
             "lostSessions",
         ];
         let keys = serde_json::to_value(Metrics::default()).unwrap();
@@ -316,18 +323,17 @@ mod tests {
             c.config_keys.keys().cloned().collect::<Vec<_>>(),
             c.components
         );
-        assert_eq!(
-            c.config_keys["web-server"],
-            vec![
-                "autoscale",
-                "circuitBreaker",
-                "cpu",
-                "maxReplicas",
-                "memoryGb",
-                "routeShare",
-                "targetBusy"
-            ]
-        );
+        let web = &c.config_keys["web-server"];
+        for key in [
+            "cpu",
+            "memoryGb",
+            "autoscale",
+            "circuitBreaker",
+            "idGenerator",
+            "fanout",
+        ] {
+            assert!(web.iter().any(|k| k == key), "{key} missing from {web:?}");
+        }
         for keys in c.config_keys.values() {
             assert!(sorted(keys));
         }

@@ -1,5 +1,6 @@
 //! Fixed-tick fluid queueing model. Read the "Model summary" in the plan before changing it.
 
+use crate::behaviors::{id_effects, Fanout, IdGen, Presence};
 use crate::calibration::*;
 use crate::components::cache::{self, Layout};
 use crate::components::{
@@ -94,6 +95,15 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         .then(Breaker::default),
         rate_limit_rpm: components::num_or_zero(n, "rateLimitRpm", 0.0),
         throttle: 0.0,
+        id_gen: IdGen::parse(n.config.get("idGenerator").and_then(ConfigValue::as_str)),
+        id_fails: false,
+        presence: (n.config.get("presence").and_then(ConfigValue::as_bool) == Some(true)).then(
+            || Presence {
+                heartbeat_ms: components::num(n, "heartbeatMs", 5_000.0),
+                offline_after_ms: components::num(n, "offlineAfterMs", 15_000.0),
+            },
+        ),
+        fanout: Fanout::parse(n.config.get("fanout").and_then(ConfigValue::as_str)),
     }
 }
 
@@ -169,6 +179,11 @@ pub(crate) struct Engine<'a> {
     /// New requests per second sent by all clients this tick (for per-client limits).
     client_rps: f64,
     throttled: f64,
+    /// Behaviors (R17): friends per user, id effects and inbox writes so far.
+    pub(crate) friends_per_user: f64,
+    dup_ids: f64,
+    out_of_order_ids: f64,
+    inbox_writes: f64,
     static_at_edge: f64,
     static_hits: f64,
     cache_lookups: f64,
@@ -216,6 +231,9 @@ pub(crate) struct Stage {
     pub frac: [f64; CLASSES],
     /// Cache stages only: share of the reads the caches answer this tick.
     pub hit: f64,
+    /// Downstream work per request of each class (fan-out, R17); 1 otherwise. Only routing
+    /// uses it; success and latency follow one call.
+    pub amp: [f64; CLASSES],
 }
 
 /// Equal weights, computed exactly as 1a did (`1.0 / len`).
@@ -269,6 +287,27 @@ impl<'a> Engine<'a> {
             nodes[from].children.push((to, e.kind));
         }
 
+        // db-sequence ids need a database with auto-increment (postgres) behind every db edge.
+        let mut events = Vec::new();
+        for i in 0..nodes.len() {
+            if nodes[i].id_gen == IdGen::DbSequence {
+                let dbs: Vec<&str> = nodes[i]
+                    .children
+                    .iter()
+                    .filter(|&&(_, k)| k == EdgeKind::Db)
+                    .map(|&(c, _)| nodes[c].kind)
+                    .collect();
+                if dbs.is_empty() || dbs.iter().any(|k| *k != "postgres") {
+                    nodes[i].id_fails = true;
+                    events.push(SimEvent {
+                        at_ms: 0,
+                        node: Some(nodes[i].id.clone()),
+                        code: "id.no-sequence".into(),
+                        params: BTreeMap::new(),
+                    });
+                }
+            }
+        }
         let order = topo_order(&nodes);
         let clients = (0..nodes.len())
             .filter(|&i| nodes[i].role == Role::Client)
@@ -286,7 +325,7 @@ impl<'a> Engine<'a> {
             cal,
             nodes,
             models,
-            events: Vec::new(),
+            events,
             rate_multiplier: 1.0,
             now_ms: 0.0,
             fault_queue: FaultQueue::new(&input.faults),
@@ -311,6 +350,15 @@ impl<'a> Engine<'a> {
             tick_no: 0,
             client_rps: 0.0,
             throttled: 0.0,
+            friends_per_user: input
+                .workload
+                .params
+                .get("friendsPerUser")
+                .copied()
+                .unwrap_or(100.0),
+            dup_ids: 0.0,
+            out_of_order_ids: 0.0,
+            inbox_writes: 0.0,
             static_at_edge: 0.0,
             static_hits: 0.0,
             cache_lookups: 0.0,
@@ -449,6 +497,7 @@ impl<'a> Engine<'a> {
                     targets: equal(n.children.clone()),
                     frac: [1.0, 1.0, 1.0 - hit],
                     hit,
+                    amp: [1.0; CLASSES],
                 }]
             }
             Routing::Client => {
@@ -460,6 +509,7 @@ impl<'a> Engine<'a> {
                     targets: equal(n.children.clone()),
                     frac: all,
                     hit: 0.0,
+                    amp: [1.0; CLASSES],
                 }]
             }
             Routing::Split => {
@@ -508,6 +558,7 @@ impl<'a> Engine<'a> {
                     targets,
                     frac: all,
                     hit: 0.0,
+                    amp: [1.0; CLASSES],
                 }]
             }
             Routing::Stages => self.service_stages(i),
@@ -527,6 +578,8 @@ impl<'a> Engine<'a> {
             };
             groups.entry(stage).or_default().push((c, kind));
         }
+        let fanout = n.fanout;
+        let friends = self.friends_per_user;
         let hit = groups
             .get(&StageKind::Cache)
             .map_or(0.0, |caches| self.cache_hit(caches));
@@ -547,6 +600,11 @@ impl<'a> Engine<'a> {
                     StageKind::Msg => [0.0, 1.0, 0.0],
                 },
                 hit: if kind == StageKind::Cache { hit } else { 0.0 },
+                amp: match (fanout, kind) {
+                    (Fanout::OnWrite, StageKind::Db | StageKind::Msg) => [1.0, friends, 1.0],
+                    (Fanout::OnRead, StageKind::Db) => [friends, 1.0, 1.0],
+                    _ => [1.0; CLASSES],
+                },
                 targets: equal(targets),
             })
             .collect()
@@ -600,11 +658,38 @@ impl<'a> Engine<'a> {
                 n.throttle = theta;
             }
         }
+        // Presence heartbeats (R17) take capacity here but go no further.
+        let heartbeats = n.presence.map_or(0.0, |p| {
+            f64::from(self.input.workload.clients) * TICK_MS / p.heartbeat_ms
+        });
+        n.inflow[R] += heartbeats;
         let mut ctx = StepCtx {
             now_ms: self.now_ms,
             events: &mut self.events,
         };
         self.models[i].step(n, &mut ctx);
+        if heartbeats > 0.0 {
+            let arriving: f64 = n.inflow.iter().sum();
+            let served: f64 = n.served.iter().sum();
+            let hb_served = if arriving > 0.0 {
+                served * heartbeats / arriving
+            } else {
+                0.0
+            };
+            n.inflow[R] -= heartbeats;
+            n.served[R] = (n.served[R] - hb_served).max(0.0);
+        }
+        if n.id_fails {
+            // No id can be issued, so every write fails here (R17).
+            n.fail_reject[W] = 1.0;
+        } else if n.id_gen != IdGen::None {
+            let (dup, ooo) = id_effects(n.id_gen, n.served[W], TICK_MS);
+            self.dup_ids += dup;
+            self.out_of_order_ids += ooo;
+        }
+        if n.fanout == Fanout::OnWrite {
+            self.inbox_writes += n.served[W] * self.friends_per_user;
+        }
         if n.throttle > 0.0 {
             let theta = n.throttle;
             for f in &mut n.fail_reject {
@@ -681,11 +766,13 @@ impl<'a> Engine<'a> {
         for st in stages {
             for (c, _, w) in st.targets {
                 let w = if pass < 1.0 { w * pass } else { w };
-                let sent: f64 = (0..CLASSES).map(|k| served[k] * st.frac[k] * w).sum();
+                let sent: f64 = (0..CLASSES)
+                    .map(|k| served[k] * st.frac[k] * w * st.amp[k])
+                    .sum();
                 self.nodes[c].in_algo[algo] += sent;
                 let inflow = &mut self.nodes[c].inflow;
                 for (k, slot) in inflow.iter_mut().enumerate() {
-                    *slot += served[k] * st.frac[k] * w;
+                    *slot += served[k] * st.frac[k] * w * st.amp[k];
                 }
             }
         }
@@ -956,6 +1043,8 @@ impl<'a> Engine<'a> {
             })
             .sum();
         let has_queue = self.nodes.iter().any(|n| n.role == Role::Queue);
+        let presence = self.nodes.iter().find_map(|n| n.presence);
+        let param = |k: &str| self.input.workload.params.get(k).copied().unwrap_or(0.0);
 
         let metrics = Metrics {
             p50: self.hist.percentile(0.50),
@@ -978,6 +1067,27 @@ impl<'a> Engine<'a> {
             }),
             peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
             retries_sent,
+            duplicate_ids: self
+                .nodes
+                .iter()
+                .any(|n| n.id_gen != IdGen::None)
+                .then_some(self.dup_ids),
+            out_of_order_ids: self
+                .nodes
+                .iter()
+                .any(|n| n.id_gen != IdGen::None)
+                .then_some(self.out_of_order_ids),
+            status_flaps: presence.map(|p| {
+                let per_min = param("dropsPerUserPerMin");
+                let drops = f64::from(self.input.workload.clients) * per_min / 60.0 * duration_s;
+                drops * p.flap_chance(param("dropMs"))
+            }),
+            stale_online: presence.map(|p| param("leavesPerSec") * p.stale_ms() / 1000.0),
+            inbox_writes_per_sec: self
+                .nodes
+                .iter()
+                .any(|n| n.fanout != Fanout::None)
+                .then_some(self.inbox_writes / duration_s),
             requests_throttled: self
                 .nodes
                 .iter()

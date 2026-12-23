@@ -45,8 +45,11 @@ expression: a
         "cacheOps",
         "cdnHitRatio",
         "costPerMonth",
+        "duplicateIds",
         "exposedBackends",
+        "inboxWritesPerSec",
         "lostMessages",
+        "outOfOrderIds",
         "p50",
         "p95",
         "p99",
@@ -62,6 +65,8 @@ expression: a
         "requestsUnreachable",
         "retriesSent",
         "spofCount",
+        "staleOnline",
+        "statusFlaps",
         "throughputRps"
       ]
     },

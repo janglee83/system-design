@@ -69,6 +69,11 @@ pub struct NodeState {
     /// share of arrivals (R15).
     pub(crate) rate_limit_rpm: f64,
     pub(crate) throttle: f64,
+    /// Behaviors (R17): id generator (and whether it cannot work here), presence, fan-out.
+    pub(crate) id_gen: crate::behaviors::IdGen,
+    pub(crate) id_fails: bool,
+    pub(crate) presence: Option<crate::behaviors::Presence>,
+    pub(crate) fanout: crate::behaviors::Fanout,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

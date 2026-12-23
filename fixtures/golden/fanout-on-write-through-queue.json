@@ -1,0 +1,97 @@
+{
+  "id": "fanout-on-write-through-queue",
+  "description": "The same fan-out done by workers behind a queue: posting answers as soon as the post is queued, so users see no errors and no wait; the database still gets 20,000 inbox writes a second, now in the background.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        },
+        {
+          "id": "feed",
+          "kind": "queue"
+        },
+        {
+          "id": "fanout",
+          "kind": "worker",
+          "replicas": 2,
+          "config": {
+            "cpu": 4,
+            "fanout": "on-write"
+          }
+        },
+        {
+          "id": "pg",
+          "kind": "postgres",
+          "config": {
+            "readReplicas": 2
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-feed",
+          "from": "web",
+          "to": "feed",
+          "kind": "msg"
+        },
+        {
+          "id": "feed-fanout",
+          "from": "feed",
+          "to": "fanout",
+          "kind": "msg"
+        },
+        {
+          "id": "fanout-pg",
+          "from": "fanout",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "feed",
+      "baseRps": 2000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform",
+      "params": {
+        "friendsPerUser": 100
+      }
+    },
+    "seed": 17
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.999
+    },
+    "p50": {
+      "<=": 20
+    },
+    "inboxWritesPerSec": {
+      ">=": 15000
+    }
+  }
+}

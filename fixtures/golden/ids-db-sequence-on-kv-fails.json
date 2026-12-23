@@ -1,0 +1,68 @@
+{
+  "id": "ids-db-sequence-on-kv-fails",
+  "description": "Asking the database for the next id on a key-value store, which has no auto-increment: every write fails.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "idGenerator": "db-sequence"
+          }
+        },
+        {
+          "id": "db",
+          "kind": "kv-store"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-db",
+          "from": "web",
+          "to": "db",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 2000,
+      "writeRatio": 0.5,
+      "arrivals": "uniform"
+    },
+    "seed": 17
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.6
+    },
+    "requestsRejected": {
+      ">=": 5000
+    }
+  },
+  "expectEvents": [
+    "id.no-sequence"
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "presence-long-timeout-stale",
+  "description": "The same users with offline after 60 s: drops no longer flap, but users who left stay shown online for almost a minute.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "chat",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "presence": true,
+            "heartbeatMs": 5000,
+            "offlineAfterMs": 60000
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-chat",
+          "from": "lb",
+          "to": "chat",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "chat",
+      "baseRps": 2000,
+      "clients": 10000,
+      "arrivals": "uniform",
+      "params": {
+        "dropsPerUserPerMin": 1,
+        "dropMs": 8000,
+        "leavesPerSec": 5
+      }
+    },
+    "seed": 17
+  },
+  "expect": {
+    "statusFlaps": {
+      "==": 0
+    },
+    "staleOnline": {
+      ">=": 200
+    }
+  }
+}

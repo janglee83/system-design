@@ -200,6 +200,16 @@ pub fn validate_workload(input: &SimInput) -> Vec<ValidationIssue> {
             param("staticShare", |v| (0.0..=1.0).contains(&v)),
         ),
         ("params.staticObjects", param("staticObjects", |v| v >= 1.0)),
+        (
+            "params.friendsPerUser",
+            param("friendsPerUser", |v| (1.0..=1e6).contains(&v)),
+        ),
+        (
+            "params.dropsPerUserPerMin",
+            param("dropsPerUserPerMin", |v| v >= 0.0),
+        ),
+        ("params.dropMs", param("dropMs", |v| v >= 0.0)),
+        ("params.leavesPerSec", param("leavesPerSec", |v| v >= 0.0)),
     ];
     let checks = checks.into_iter().chain(params);
     checks

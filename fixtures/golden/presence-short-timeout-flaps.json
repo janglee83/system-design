@@ -1,0 +1,63 @@
+{
+  "id": "presence-short-timeout-flaps",
+  "description": "Heartbeats every 5 s and offline after 6 s: an 8 s connection drop always shows users going offline and back (a flap), but users who leave disappear quickly.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "chat",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "presence": true,
+            "heartbeatMs": 5000,
+            "offlineAfterMs": 6000
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-chat",
+          "from": "lb",
+          "to": "chat",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "chat",
+      "baseRps": 2000,
+      "clients": 10000,
+      "arrivals": "uniform",
+      "params": {
+        "dropsPerUserPerMin": 1,
+        "dropMs": 8000,
+        "leavesPerSec": 5
+      }
+    },
+    "seed": 17
+  },
+  "expect": {
+    "statusFlaps": {
+      ">=": 1000
+    },
+    "staleOnline": {
+      "<=": 30
+    }
+  }
+}

@@ -248,13 +248,32 @@ pub fn num_or_zero(node: &Node, key: &str, default: f64) -> f64 {
 }
 
 /// Config keys any node may set to override its own capacity and price.
-/// Autoscaling fields shared by `web-server` and `worker` (plan 1b R16).
-pub fn autoscale_fields() -> Vec<ConfigField> {
+/// Fields shared by `web-server` and `worker`: autoscaling (R16), circuit breaker (R14) and
+/// behaviors (R17).
+pub fn service_fields() -> Vec<ConfigField> {
     vec![
         ConfigField::toggle("autoscale", false),
         ConfigField::integer("maxReplicas", 10.0, 1.0, 1000.0),
         ConfigField::number("targetBusy", 0.6, 0.1, 0.95),
         ConfigField::toggle("circuitBreaker", false),
+    ]
+    .into_iter()
+    .chain(behavior_fields())
+    .collect()
+}
+
+/// Behavior fields shared by `web-server` and `worker` (spec 6.4, plan 1b R17).
+pub fn behavior_fields() -> Vec<ConfigField> {
+    vec![
+        ConfigField::choice(
+            "idGenerator",
+            "none",
+            &["none", "uuid", "snowflake", "db-sequence", "timestamp"],
+        ),
+        ConfigField::toggle("presence", false),
+        ConfigField::number("heartbeatMs", 5_000.0, 100.0, 60_000.0),
+        ConfigField::number("offlineAfterMs", 15_000.0, 100.0, 600_000.0),
+        ConfigField::choice("fanout", "none", &["none", "on-write", "on-read"]),
     ]
 }
 

@@ -1,0 +1,62 @@
+{
+  "id": "ids-timestamp-duplicates",
+  "description": "Ids taken from the millisecond clock: 1,000 writes a second share milliseconds, so many ids repeat.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "idGenerator": "timestamp"
+          }
+        },
+        {
+          "id": "db",
+          "kind": "postgres"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-db",
+          "from": "web",
+          "to": "db",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 2000,
+      "writeRatio": 0.5,
+      "arrivals": "uniform"
+    },
+    "seed": 17
+  },
+  "expect": {
+    "duplicateIds": {
+      ">=": 1000
+    }
+  }
+}

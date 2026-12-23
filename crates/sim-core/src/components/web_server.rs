@@ -24,7 +24,7 @@ impl ComponentModel for WebServer {
                 ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
             ]
             .into_iter()
-            .chain(super::autoscale_fields())
+            .chain(super::service_fields())
             .collect(),
             &[FaultKind::InstanceDown, FaultKind::InstanceSlow],
         )
