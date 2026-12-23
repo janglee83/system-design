@@ -58,6 +58,7 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         slow: 0,
         slow_factor: cal.slow_instance_factor,
         slow_queue: 0.0,
+        degraded: false,
     }
 }
 
@@ -124,6 +125,9 @@ pub(crate) struct Engine<'a> {
     /// Share of reads that are static (workload.params.staticShare, plan 1b R9).
     pub(crate) static_share: f64,
     cache_ops: f64,
+    /// Each node's stages as routed in this tick's forward pass; the reverse pass and the
+    /// trace walk reuse them so all three see the same split (review fix).
+    pub(crate) tick_stages: Vec<Vec<Stage>>,
     peak_queue_depth: f64,
     static_at_edge: f64,
     static_hits: f64,
@@ -164,6 +168,7 @@ pub(crate) enum StageKind {
 }
 
 /// One group of downstream targets and the share of each class that goes through it.
+#[derive(Clone)]
 pub(crate) struct Stage {
     pub kind: StageKind,
     /// (child, edge kind, weight); weights add up to 1.
@@ -198,13 +203,8 @@ impl<'a> Engine<'a> {
             .zip(&models)
             .map(|(n, m)| node_state(n, *m, &cal))
             .collect();
-        for (n, node) in nodes.iter_mut().zip(&sorted) {
-            if n.role == Role::Cache {
-                let layout = if node.kind == "memcached" {
-                    Layout::Sharded
-                } else {
-                    Layout::Replicated
-                };
+        for ((n, node), model) in nodes.iter_mut().zip(&sorted).zip(&models) {
+            if let Some(layout) = model.cache_layout() {
                 n.base_hit = cache::base_hit_ratio(cache::memory_gb(node), &cal);
                 n.sharded = layout == Layout::Sharded;
                 // A cache starts answering; a later failure shows from the next tick (R7).
@@ -265,6 +265,7 @@ impl<'a> Engine<'a> {
             peak_db_connections: 0.0,
             static_share,
             cache_ops: 0.0,
+            tick_stages: Vec::new(),
             peak_queue_depth: 0.0,
             static_at_edge: 0.0,
             static_hits: 0.0,
@@ -344,6 +345,7 @@ impl<'a> Engine<'a> {
             }
         }
 
+        self.tick_stages = (0..self.nodes.len()).map(|_| Vec::new()).collect();
         for k in 0..self.order.len() {
             let i = self.order[k];
             self.serve(i);
@@ -526,7 +528,9 @@ impl<'a> Engine<'a> {
             .map(|&(c, _)| {
                 let ch = &self.nodes[c];
                 let per_tick = ch.cap.rps * f64::from(ch.instances_up) * TICK_MS / 1000.0;
-                (per_tick - ch.queue).max(0.0)
+                // Room left after its own backlog and what other parents already sent it.
+                let sent: f64 = ch.inflow.iter().sum();
+                (per_tick - ch.queue - sent).max(0.0)
             })
             .collect();
         let total: f64 = free.iter().sum();
@@ -543,18 +547,27 @@ impl<'a> Engine<'a> {
 
     fn forward(&mut self, i: usize) {
         if self.nodes[i].routing == Routing::Queue {
+            // Depth after this tick's arrivals, before draining, so a burst that drains in the
+            // same tick still shows.
+            let depth = self.nodes[i].queue;
+            self.peak_queue_depth = self.peak_queue_depth.max(depth);
             if self.nodes[i].instances_up > 0 {
                 self.drain_queue(i);
             }
-            let depth = self.nodes[i].queue;
-            self.peak_queue_depth = self.peak_queue_depth.max(depth);
             return;
         }
         let stages = self.stages(i);
+        self.tick_stages[i] = stages.clone();
         let served = self.nodes[i].served;
         if self.nodes[i].routing == Routing::Edge {
+            // With no origin the edge answers every static request itself.
+            let hit = if stages.is_empty() {
+                1.0
+            } else {
+                stages[0].hit
+            };
             self.static_at_edge += served[S];
-            self.static_hits += served[S] * self.nodes[i].base_hit;
+            self.static_hits += served[S] * hit;
         }
         for st in &stages {
             if st.kind == StageKind::Cache {
@@ -597,7 +610,7 @@ impl<'a> Engine<'a> {
     }
 
     fn resolve(&mut self, i: usize) {
-        let stages = self.stages(i);
+        let stages = std::mem::take(&mut self.tick_stages[i]);
         let routing = self.nodes[i].routing;
         // Per class: (ok, ok-or-rejected, downstream latency).
         let mut down = [(0.0, 0.0, 0.0); CLASSES];
@@ -634,6 +647,7 @@ impl<'a> Engine<'a> {
             n.okd[k] = (1.0 - n.fail_down[k]) * cokd;
             n.path_lat[k] = n.lat_ms + clat;
         }
+        self.tick_stages[i] = stages;
     }
 
     fn book_clients(&mut self) {
@@ -676,7 +690,7 @@ impl<'a> Engine<'a> {
                         g[k] * ok[k]
                     };
                     left -= part;
-                    self.book_window(prev[k], lat[k], part, timeout);
+                    self.book_window(prev[k], lat[k], part.max(0.0), timeout);
                 }
             }
         }

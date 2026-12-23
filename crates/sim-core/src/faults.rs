@@ -127,7 +127,12 @@ impl Engine<'_> {
             return;
         }
         if kind == FaultKind::ThirdPartySlow {
-            // The provider keeps answering, only slower (R10).
+            // The provider keeps answering, only slower (R10). A second slow fault on the
+            // same provider changes nothing (it is already degraded).
+            if n.degraded {
+                return;
+            }
+            n.degraded = true;
             n.cap.service_ms *= slow_factor;
             self.events.push(event(
                 now,
@@ -186,7 +191,12 @@ impl Engine<'_> {
                 }
                 return;
             }
-            _ => unreachable!("SUPPORTED_FAULTS lists only kinds handled here"),
+            // Handled before this match (no instance is lost), or not node faults at all.
+            FaultKind::TrafficSurge3x | FaultKind::InstanceSlow | FaultKind::ThirdPartySlow => {
+                return
+            }
+            // Not applied yet: SUPPORTED_FAULTS keeps them out of hit().
+            FaultKind::DbOverloaded | FaultKind::DbReplicaDown | FaultKind::DbStalled => return,
         };
         self.events
             .push(event(now, Some(&n.id), code, &[("remaining", remaining)]));

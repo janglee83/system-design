@@ -42,19 +42,6 @@ pub fn memory_gb(node: &Node) -> f64 {
     num(node, "memoryGb", DEFAULT_MEMORY_GB)
 }
 
-/// Hit ratio with `up` of `total` instances running.
-pub fn hit_ratio(layout: Layout, memory_gb: f64, up: u32, total: u32, cal: &Calibration) -> f64 {
-    if up == 0 || total == 0 {
-        return 0.0;
-    }
-    let base = base_hit_ratio(memory_gb, cal);
-    match layout {
-        Layout::Replicated => base,
-        // Keys hashed to a lost shard always miss.
-        Layout::Sharded => base * f64::from(up) / f64::from(total),
-    }
-}
-
 impl ComponentModel for Cache {
     fn kind(&self) -> &'static str {
         self.kind
@@ -83,6 +70,9 @@ impl ComponentModel for Cache {
             latency_knee: None,
         }
     }
+    fn cache_layout(&self) -> Option<Layout> {
+        Some(self.layout)
+    }
     fn cost_per_month(&self, node: &Node, cal: &Calibration) -> f64 {
         cal.cache_cost_per_gb * memory_gb(node) * f64::from(self.instances(node))
     }
@@ -103,12 +93,9 @@ mod tests {
     }
 
     #[test]
-    fn replicas_keep_the_hit_ratio_and_shards_lose_theirs() {
-        let cal = Calibration::default();
-        let full = hit_ratio(Layout::Replicated, 4.0, 2, 2, &cal);
-        assert_eq!(hit_ratio(Layout::Replicated, 4.0, 1, 2, &cal), full);
-        assert_eq!(hit_ratio(Layout::Sharded, 4.0, 3, 4, &cal), full * 0.75);
-        assert_eq!(hit_ratio(Layout::Sharded, 4.0, 0, 4, &cal), 0.0);
+    fn redis_replicates_and_memcached_shards() {
+        assert_eq!(REDIS.cache_layout(), Some(Layout::Replicated));
+        assert_eq!(MEMCACHED.cache_layout(), Some(Layout::Sharded));
     }
 
     #[test]

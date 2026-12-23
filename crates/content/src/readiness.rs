@@ -244,7 +244,8 @@ mod tests {
     #[test]
     fn unsupported_fault_and_unmeasured_metric_block() {
         let it = lesson(|e| {
-            e["base"]["faults"] = json!([{"kind": "network-partition", "target": "web", "atMs": 3000}]);
+            e["base"]["faults"] =
+                json!([{"kind": "network-partition", "target": "web", "atMs": 3000}]);
             e["goals"][1]["metric"] = "lostUpdates".into();
         });
         assert_eq!(

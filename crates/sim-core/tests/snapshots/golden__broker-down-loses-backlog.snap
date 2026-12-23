@@ -25,7 +25,7 @@ expression: result.metrics
   "writeConflicts": null,
   "duplicateWrites": null,
   "staleReads": null,
-  "peakQueueDepth": 600.0,
+  "peakQueueDepth": 602.0,
   "lostMessages": 600.0,
   "statusFlaps": null,
   "staleOnline": null,

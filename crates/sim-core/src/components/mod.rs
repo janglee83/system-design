@@ -195,6 +195,10 @@ pub trait ComponentModel: Sync {
     fn routing(&self) -> Routing {
         Routing::of(self.meta().role)
     }
+    /// Caches only: how the kind spreads keys over its instances (R7).
+    fn cache_layout(&self) -> Option<cache::Layout> {
+        None
+    }
     /// One tick of serving (spec 6.2). Fills `served`, `rejected`, `busy`, `wait_ms`, `lat_ms`
     /// and the failure fractions from `inflow` and the queue. The default is the 1a queue.
     fn step(&self, st: &mut NodeState, ctx: &mut StepCtx) {

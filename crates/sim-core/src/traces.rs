@@ -74,8 +74,11 @@ impl Engine<'_> {
         steps: &mut Vec<TraceStep>,
     ) -> TraceOutcome {
         debug_assert!(k < CLASSES);
-        let stages = self.stages(at);
+        let stages = self.tick_stages[at].clone();
         let hops: Vec<_> = stages.into_iter().filter(|s| s.frac[k] > 0.0).collect();
+        // After a cache stage: a failed lookup always falls through; an answered one goes on
+        // only on a miss (review fix: the miss roll depends on the lookup).
+        let mut lookup: Option<(bool, f64)> = None;
         if hops.is_empty() {
             return match self.nodes[at].routing {
                 Routing::Client | Routing::Split => TraceOutcome::Unreachable,
@@ -84,8 +87,15 @@ impl Engine<'_> {
         }
         for st in hops {
             // A stage only part of the class passes (cache misses): roll whether this one does.
-            if st.frac[k] < 1.0 && self.trace_rng.next_f64() >= st.frac[k] {
-                continue;
+            if st.frac[k] < 1.0 {
+                let pass = match lookup.take() {
+                    Some((false, _)) => 1.0,
+                    Some((true, hit_ratio)) => 1.0 - hit_ratio,
+                    None => st.frac[k],
+                };
+                if self.trace_rng.next_f64() >= pass {
+                    continue;
+                }
             }
             let pick = if st.targets.windows(2).all(|w| w[0].2 == w[1].2) {
                 self.trace_rng.next_u32() as usize % st.targets.len()
@@ -121,6 +131,7 @@ impl Engine<'_> {
                 });
                 // A failed cache lookup falls through to the next stage.
                 if st.kind == StageKind::Cache {
+                    lookup = Some((false, 0.0));
                     continue;
                 }
                 return if action == TraceAction::Down {
@@ -138,6 +149,10 @@ impl Engine<'_> {
                 service_ms: service,
             });
             *t += n.lat_ms;
+            if st.kind == StageKind::Cache {
+                lookup = Some((true, n.hit_ratio()));
+                continue;
+            }
             let outcome = self.walk(next, k, t, steps);
             if outcome != TraceOutcome::Delivered {
                 return outcome;

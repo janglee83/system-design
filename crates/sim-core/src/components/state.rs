@@ -55,6 +55,8 @@ pub struct NodeState {
     pub(crate) slow: u32,
     pub(crate) slow_factor: f64,
     pub(crate) slow_queue: f64,
+    /// Set once a degrading fault (third-party-slow) has been applied, so it does not compound.
+    pub(crate) degraded: bool,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }
