@@ -91,7 +91,10 @@ jobs:
       - name: Typecheck
         run: ./dev pnpm --filter @sd/web typecheck
 
-      - name: Unit tests
+      - name: Database migrations (compose db)
+        run: ./dev sh -c 'DATABASE_URL="$SD_DEV_DATABASE_URL" pnpm --filter @sd/web db:migrate'
+
+      - name: Unit and Postgres tests
         run: ./dev pnpm --filter @sd/web test
 
       - name: Next build (with the e2e engine hook)

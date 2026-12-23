@@ -16,7 +16,9 @@
     "pretypecheck": "node scripts/ensure-wasm.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 .",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node scripts/db-migrate.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",

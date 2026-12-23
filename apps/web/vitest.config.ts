@@ -6,9 +6,13 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
-    include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
     environment: "node",
     setupFiles: ["./vitest.setup.ts"],
     testTimeout: 30_000,
+    projects: [
+      { extends: true, test: { name: "unit", include: ["src/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"], exclude: ["src/**/*.db.test.ts", "**/node_modules/**"] } },
+      // Sub-project 6: tests against the compose `db` service; each file gets its own database.
+      { extends: true, test: { name: "server-db", include: ["src/**/*.db.test.ts"], hookTimeout: 60_000 } },
+    ],
   },
 });
