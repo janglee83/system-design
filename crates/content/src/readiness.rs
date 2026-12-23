@@ -244,12 +244,12 @@ mod tests {
     #[test]
     fn unsupported_fault_and_unmeasured_metric_block() {
         let it = lesson(|e| {
-            e["base"]["faults"] = json!([{"kind": "instance-slow", "target": "web", "atMs": 3000}]);
-            e["goals"][1]["metric"] = "duplicateIds".into();
+            e["base"]["faults"] = json!([{"kind": "network-partition", "target": "web", "atMs": 3000}]);
+            e["goals"][1]["metric"] = "lostUpdates".into();
         });
         assert_eq!(
             blocked_with(&it),
-            vec!["fault:instance-slow", "metric:duplicateIds"]
+            vec!["fault:network-partition", "metric:lostUpdates"]
         );
     }
 
@@ -309,7 +309,7 @@ mod tests {
     fn blocked_items_still_get_structural_checks() {
         let mut t = good_tree();
         edit_json(&mut t, "l0-fx-capacity", |v| {
-            v["experiment"]["base"]["faults"] = json!([{"kind": "instance-slow", "atMs": 1}])
+            v["experiment"]["base"]["faults"] = json!([{"kind": "network-partition", "atMs": 1}])
         });
         edit_prose(&mut t, "l0-fx-capacity", "vi", |s| {
             s.replace("- **B**:", "- **X**:")

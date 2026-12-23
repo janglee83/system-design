@@ -69,6 +69,7 @@ pub struct Calibration {
     pub tp_rps_limit: f64,
     pub tp_cost_per_month: f64,
     pub third_party_slow_factor: f64,
+    pub slow_instance_factor: f64,
 }
 
 impl Default for Calibration {
@@ -185,6 +186,9 @@ impl Default for Calibration {
             tp_cost_per_month: 50.0,
             // How many times slower an external API answers during a third-party-slow fault.
             third_party_slow_factor: 10.0,
+            // How many times longer a request takes on an instance hit by instance-slow (a noisy neighbour,
+            // a failing disk, GC pauses): its capacity drops by the same factor.
+            slow_instance_factor: 5.0,
         }
     }
 }
@@ -255,6 +259,7 @@ impl Calibration {
                 tp_rps_limit,
                 tp_cost_per_month,
                 third_party_slow_factor,
+                slow_instance_factor,
             );
         }
         c
@@ -290,6 +295,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("gwRpsPerReplica", o.gw_rps_per_replica),
         ("tpRpsLimit", o.tp_rps_limit),
         ("thirdPartySlowFactor", o.third_party_slow_factor),
+        ("slowInstanceFactor", o.slow_instance_factor),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),

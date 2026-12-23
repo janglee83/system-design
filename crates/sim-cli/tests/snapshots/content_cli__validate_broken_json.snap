@@ -623,7 +623,7 @@ expression: stdout_of(&broken)
           "detail": null,
           "engine": [],
           "missing": [
-            "fault:instance-slow"
+            "fault:network-partition"
           ]
         }
       ],

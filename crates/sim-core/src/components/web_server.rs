@@ -23,7 +23,7 @@ impl ComponentModel for WebServer {
                 ConfigField::number("memoryGb", DEFAULT_MEMORY_GB, 1.0, 64.0),
                 ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
             ],
-            &[FaultKind::InstanceDown],
+            &[FaultKind::InstanceDown, FaultKind::InstanceSlow],
         )
     }
     fn capacity_per_instance(&self, node: &Node, cal: &Calibration) -> Capacity {

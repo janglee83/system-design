@@ -10,7 +10,7 @@ FAIL c-l0-bk-naive content.naive-passes challenges/c-l0-bk-naive/challenge.json 
 FAIL c-l0-bk-ref content.reference-fails challenges/c-l0-bk-ref/challenge.json id=standard/reference field=fast measured=953.8614152175433
 FAIL c-l0-bk-ref content.reference-fails challenges/c-l0-bk-ref/challenge.json id=standard/reference field=up measured=0.8210661915397292
 PASS l0-bk-blocked
-WARN l0-bk-blocked content.blocked lessons/l0-bk-blocked/lesson.json missing=fault:instance-slow
+WARN l0-bk-blocked content.blocked lessons/l0-bk-blocked/lesson.json missing=fault:network-partition
 FAIL l0-bk-choice content.prose-key lessons/l0-bk-choice/vi.md id=M1 field=Phản hồi detail="misconception without feedback"
 FAIL l0-bk-choice content.prose-key lessons/l0-bk-choice/en.md id=M1 field=Feedback detail="misconception without feedback"
 FAIL l0-bk-choice content.choice lessons/l0-bk-choice/lesson.json field=correct detail="needs exactly one correct choice"

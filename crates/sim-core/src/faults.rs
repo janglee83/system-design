@@ -119,6 +119,13 @@ impl Engine<'_> {
         let failover_ms = self.cal.pg_failover_ms;
         let slow_factor = self.cal.third_party_slow_factor;
         let n = &mut self.nodes[i];
+        if kind == FaultKind::InstanceSlow {
+            n.slow = (n.slow + 1).min(n.instances_up);
+            let slow = f64::from(n.slow);
+            self.events
+                .push(event(now, Some(&n.id), "instance.slow", &[("slow", slow)]));
+            return;
+        }
         if kind == FaultKind::ThirdPartySlow {
             // The provider keeps answering, only slower (R10).
             n.cap.service_ms *= slow_factor;

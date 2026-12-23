@@ -76,7 +76,7 @@ lesson("l0-bk-expect", (v) => {
   v.experiment.choices[0].expect = { p95: { "<=": 1 } };
   v.experiment.choices[1].expectEvents = ["db.promoted"];
 });
-lesson("l0-bk-blocked", (v) => { v.experiment.base.faults = [{ kind: "instance-slow", target: "web", atMs: 3000 }]; });
+lesson("l0-bk-blocked", (v) => { v.experiment.base.faults = [{ kind: "network-partition", target: "web", atMs: 3000 }]; });
 
 challenge("c-l0-bk-ref", (v) => { v.modes[0].reference.graph.nodes[1].config.cpu = 1; });
 challenge("c-l0-bk-naive", (v) => {

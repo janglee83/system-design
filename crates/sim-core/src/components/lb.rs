@@ -18,7 +18,7 @@ impl ComponentModel for LoadBalancer {
             vec![ConfigField::choice(
                 "algorithm",
                 "round-robin",
-                &["round-robin", "least-conn"],
+                &["round-robin", "least-conn", "two-choices"],
             )],
             &[FaultKind::LbNodeDown],
         )

@@ -5,7 +5,7 @@
   "engine": {
     "planned": {
       "components": ["search"],
-      "faults": ["instance-slow"],
+      "faults": ["network-partition"],
       "fields": ["workload.params.hotKeyShare"],
       "dynamic": ["autoscaling"],
       "behaviors": []

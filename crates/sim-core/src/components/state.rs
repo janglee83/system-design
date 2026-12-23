@@ -47,11 +47,39 @@ pub struct NodeState {
     /// Caches only: hit ratio with every instance up, and whether keys are sharded (R7).
     pub(crate) base_hit: f64,
     pub(crate) sharded: bool,
+    /// Balancers: 0 round robin, 1 least connections, 2 two choices (R12).
+    pub(crate) algo: u8,
+    /// Arrivals this tick by the algorithm of the parent that sent them (R12).
+    pub(crate) in_algo: [f64; 3],
+    /// Instances slowed by instance-slow, their factor, and their own queue (R10).
+    pub(crate) slow: u32,
+    pub(crate) slow_factor: f64,
+    pub(crate) slow_queue: f64,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }
 
 impl NodeState {
+    /// Share of this node's arrivals that land on its slow instances: by instance count for
+    /// round robin, by capacity for least connections, half and half for two choices.
+    pub fn slow_share(&self) -> f64 {
+        let up = f64::from(self.instances_up);
+        let slow = f64::from(self.slow.min(self.instances_up));
+        if slow <= 0.0 || up <= 0.0 {
+            return 0.0;
+        }
+        let by_count = slow / up;
+        let slow_cap = slow / self.slow_factor;
+        let by_cap = slow_cap / (up - slow + slow_cap);
+        let total: f64 = self.in_algo.iter().sum();
+        if total <= 0.0 {
+            return by_count;
+        }
+        (self.in_algo[0] * by_count
+            + self.in_algo[1] * by_cap
+            + self.in_algo[2] * 0.5 * (by_count + by_cap))
+            / total
+    }
     /// Caches only: share of lookups this cache can answer with the instances it has now.
     pub fn hit_ratio(&self) -> f64 {
         if self.instances_up == 0 || self.instances_total == 0 {

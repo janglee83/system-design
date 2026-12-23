@@ -449,7 +449,10 @@ mod tests {
     fn metadata_lists_the_faults_each_kind_can_take() {
         use crate::types::FaultKind;
         let faults = |k: &str| get(k).unwrap().meta().faults;
-        assert_eq!(faults("web-server"), vec![FaultKind::InstanceDown]);
+        assert_eq!(
+            faults("web-server"),
+            vec![FaultKind::InstanceDown, FaultKind::InstanceSlow]
+        );
         assert_eq!(faults("lb"), vec![FaultKind::LbNodeDown]);
         assert_eq!(faults("postgres"), vec![FaultKind::DbPrimaryDown]);
         assert!(faults("client").is_empty());

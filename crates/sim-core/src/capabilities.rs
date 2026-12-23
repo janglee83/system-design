@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::TrafficSurge3x,
     FaultKind::InstanceDown,
+    FaultKind::InstanceSlow,
     FaultKind::LbNodeDown,
     FaultKind::CacheDown,
     FaultKind::DbPrimaryDown,
@@ -58,7 +59,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 52] = [
+pub const CALIBRATION_FIELDS: [&str; 53] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -99,6 +100,7 @@ pub const CALIBRATION_FIELDS: [&str; 52] = [
     "queueCostPerInstance",
     "queueRpsPerInstance",
     "queueServiceMs",
+    "slowInstanceFactor",
     "thirdPartySlowFactor",
     "tpCostPerMonth",
     "tpRpsLimit",

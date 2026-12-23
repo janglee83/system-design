@@ -503,12 +503,12 @@ mod tests {
     #[test]
     fn blocked_challenge_and_unknown_override_field() {
         let it = shop_item(|c| {
-            c["modes"][1]["faults"] = json!([{"kind": "instance-slow", "atMs": 3000}])
+            c["modes"][1]["faults"] = json!([{"kind": "network-partition", "atMs": 3000}])
         });
         assert!(it
             .issues
             .iter()
-            .any(|i| i.code == codes::BLOCKED && i.missing == vec!["fault:instance-slow"]));
+            .any(|i| i.code == codes::BLOCKED && i.missing == vec!["fault:network-partition"]));
         assert!(it.runs.is_empty() && it.passed);
         assert_eq!(it.readiness, Some(crate::Readiness::Blocked));
         let it = shop_item(|c| c["modes"][0]["workloadOverride"] = json!({"burst": 2}));

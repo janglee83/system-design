@@ -44,7 +44,7 @@
       },
       "faults": [
         {
-          "kind": "instance-slow",
+          "kind": "network-partition",
           "target": "web",
           "atMs": 3000
         }

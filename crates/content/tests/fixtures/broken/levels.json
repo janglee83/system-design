@@ -8,7 +8,7 @@
         "search"
       ],
       "faults": [
-        "instance-slow"
+        "network-partition"
       ],
       "fields": [
         "workload.params.hotKeyShare"

@@ -7,6 +7,10 @@ use crate::types::SimEvent;
 use std::collections::BTreeMap;
 
 pub fn serve_queue(n: &mut NodeState, ctx: &mut StepCtx) {
+    if n.slow > 0 && n.instances_up > 0 {
+        serve_pools(n, ctx);
+        return;
+    }
     let now = ctx.now_ms;
     let writes_down = n.role == super::Role::Database && !n.primary_up;
     if writes_down {
@@ -88,6 +92,103 @@ pub fn serve_queue(n: &mut NodeState, ctx: &mut StepCtx) {
         params.insert("busy".to_string(), n.busy);
         ctx.events.push(SimEvent {
             at_ms: now as u32,
+            node: Some(n.id.clone()),
+            code: "node.overloaded".into(),
+            params,
+        });
+    }
+}
+
+/// One pool of instances: capacity per tick, queue limit and service time.
+struct Pool {
+    per_tick: f64,
+    limit: f64,
+    service_ms: f64,
+}
+
+/// Serves `arriving` plus `queue` in one pool; returns (served, rejected, new queue, latency).
+fn run_pool(p: &Pool, queue: f64, arriving: f64) -> (f64, f64, f64, f64) {
+    let total = queue + arriving;
+    let served = total.min(p.per_tick);
+    let remaining = total - served;
+    let rejected = (remaining - p.limit).max(0.0);
+    let left = remaining - rejected;
+    let rate = p.per_tick * 1000.0 / TICK_MS;
+    let wait = if rate > 0.0 {
+        left / rate * 1000.0
+    } else {
+        0.0
+    };
+    (served, rejected, left, p.service_ms + wait)
+}
+
+/// A node with slow instances (instance-slow, plan 1b R10): fast and slow instances keep
+/// separate queues; the parents' balancing algorithms decide how arrivals split (R12).
+/// Latency is the arrival-weighted mean of the two pools (R6).
+fn serve_pools(n: &mut NodeState, ctx: &mut StepCtx) {
+    let writes_down = n.role == super::Role::Database && !n.primary_up;
+    if writes_down {
+        n.fail_down[W] = 1.0;
+    }
+    let in_write = if writes_down { 0.0 } else { n.inflow[W] };
+    let arriving = n.inflow[R] + in_write + n.inflow[S];
+    let up = n.instances_up;
+    let slow = n.slow.min(up);
+    let fast = up - slow;
+    let share = n.slow_share();
+    let per = n.cap.rps * TICK_MS / 1000.0;
+    let fast_pool = Pool {
+        per_tick: per * f64::from(fast),
+        limit: n.cap.max_queue * f64::from(fast),
+        service_ms: n.cap.service_ms,
+    };
+    let slow_pool = Pool {
+        per_tick: per * f64::from(slow) / n.slow_factor,
+        limit: n.cap.max_queue * f64::from(slow),
+        service_ms: n.cap.service_ms * n.slow_factor,
+    };
+    let (a_slow, a_fast) = (arriving * share, arriving * (1.0 - share));
+    let (sf, rf, qf, lf) = run_pool(&fast_pool, n.queue, a_fast);
+    let (ss, rs, qs, ls) = run_pool(&slow_pool, n.slow_queue, a_slow);
+    n.queue = qf;
+    n.slow_queue = qs;
+    let served = sf + ss;
+    let rejected = rf + rs;
+    n.rejected = rejected;
+    let per_tick = fast_pool.per_tick + slow_pool.per_tick;
+    n.busy = if per_tick > 0.0 {
+        served / per_tick
+    } else {
+        0.0
+    };
+    n.lat_ms = if arriving > 0.0 {
+        (lf * a_fast + ls * a_slow) / arriving
+    } else {
+        lf
+    };
+    n.wait_ms = (n.lat_ms - n.cap.service_ms).max(0.0);
+    let reject_frac = if arriving > 0.0 {
+        (rejected / arriving).min(1.0)
+    } else {
+        0.0
+    };
+    n.fail_reject[R] = reject_frac;
+    n.fail_reject[W] = if writes_down { 0.0 } else { reject_frac };
+    n.fail_reject[S] = reject_frac;
+    let (rs_share, ss_share) = if arriving > 0.0 {
+        (n.inflow[R] / arriving, n.inflow[S] / arriving)
+    } else {
+        (1.0, 0.0)
+    };
+    n.served[R] = served * rs_share;
+    n.served[S] = served * ss_share;
+    n.served[W] = served - n.served[R] - n.served[S];
+    if rejected > 0.0 && !n.overload_reported {
+        n.overload_reported = true;
+        let mut params = BTreeMap::new();
+        params.insert("busy".to_string(), n.busy);
+        ctx.events.push(SimEvent {
+            at_ms: ctx.now_ms as u32,
             node: Some(n.id.clone()),
             code: "node.overloaded".into(),
             params,

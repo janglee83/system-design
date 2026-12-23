@@ -24,7 +24,7 @@ impl ComponentModel for Worker {
                 ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0),
                 ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
             ],
-            &[FaultKind::InstanceDown],
+            &[FaultKind::InstanceDown, FaultKind::InstanceSlow],
         )
     }
     fn capacity_per_instance(&self, node: &Node, cal: &Calibration) -> Capacity {

@@ -1,0 +1,65 @@
+{
+  "id": "instance-slow-two-choices",
+  "description": "The same slow server behind two random choices: it gets less than with round robin but more than it can serve, so some requests are still rejected.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2,
+          "config": {
+            "algorithm": "two-choices"
+          }
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 4
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 26000,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "instance-slow",
+        "target": "web",
+        "atMs": 2000
+      }
+    ],
+    "seed": 11
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.8
+    },
+    "requestsRejected": {
+      ">=": 1000,
+      "<=": 20000
+    }
+  },
+  "expectEvents": [
+    "instance.slow"
+  ]
+}

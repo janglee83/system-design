@@ -49,6 +49,15 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         base_hit: 0.0,
         sharded: false,
         lost_messages: 0.0,
+        algo: match n.config.get("algorithm").and_then(ConfigValue::as_str) {
+            Some("least-conn") => 1,
+            Some("two-choices") => 2,
+            _ => 0,
+        },
+        in_algo: [0.0; 3],
+        slow: 0,
+        slow_factor: cal.slow_instance_factor,
+        slow_queue: 0.0,
     }
 }
 
@@ -322,6 +331,7 @@ impl<'a> Engine<'a> {
 
         for n in &mut self.nodes {
             n.inflow = [0.0; CLASSES];
+            n.in_algo = [0.0; 3];
         }
         let share = generated / self.clients.len() as f64;
         for &c in &self.clients {
@@ -388,7 +398,28 @@ impl<'a> Engine<'a> {
                 if up.is_empty() {
                     return Vec::new();
                 }
-                let targets = if n.kind == "api-gateway" {
+                let targets = if n.kind == "lb" && n.algo > 0 {
+                    // Least connections follows capacity (the fluid limit of joining the
+                    // shortest queue); two choices sits halfway (R12).
+                    let caps: Vec<f64> = up
+                        .iter()
+                        .map(|&(c, _)| {
+                            let ch = &self.nodes[c];
+                            let slow = f64::from(ch.slow.min(ch.instances_up));
+                            ch.cap.rps * (f64::from(ch.instances_up) - slow + slow / ch.slow_factor)
+                        })
+                        .collect();
+                    let total: f64 = caps.iter().sum();
+                    let eq = 1.0 / up.len() as f64;
+                    up.iter()
+                        .zip(&caps)
+                        .map(|(&(c, k), cap)| {
+                            let lc = if total > 0.0 { cap / total } else { eq };
+                            let w = if n.algo == 1 { lc } else { 0.5 * (eq + lc) };
+                            (c, k, w)
+                        })
+                        .collect()
+                } else if n.kind == "api-gateway" {
                     let shares: Vec<f64> =
                         up.iter().map(|&(c, _)| self.nodes[c].route_share).collect();
                     up.iter()
@@ -531,8 +562,15 @@ impl<'a> Engine<'a> {
                 self.cache_hits += served[R] * st.hit;
             }
         }
+        let algo = if self.nodes[i].routing == Routing::Split {
+            usize::from(self.nodes[i].algo)
+        } else {
+            0
+        };
         for st in stages {
             for (c, _, w) in st.targets {
+                let sent: f64 = (0..CLASSES).map(|k| served[k] * st.frac[k] * w).sum();
+                self.nodes[c].in_algo[algo] += sent;
                 let inflow = &mut self.nodes[c].inflow;
                 for (k, slot) in inflow.iter_mut().enumerate() {
                     *slot += served[k] * st.frac[k] * w;
