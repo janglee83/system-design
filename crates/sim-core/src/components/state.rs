@@ -63,6 +63,8 @@ pub struct NodeState {
     pub(crate) autoscaler: Option<crate::dynamics::autoscale::Autoscaler>,
     /// Clients with retries only (R13).
     pub(crate) retry: Option<crate::dynamics::retries::RetryState>,
+    /// Services and gateways with `circuitBreaker` on (R14).
+    pub(crate) breaker: Option<crate::dynamics::breaker::Breaker>,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

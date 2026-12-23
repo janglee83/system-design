@@ -2,7 +2,7 @@
 //! its http children, but by route: each child's `routeShare` is the share of API calls its
 //! paths receive (plan 1b R24). Children that all leave `routeShare` at 0 share equally.
 
-use super::{meta, Capacity, ComponentMeta, ComponentModel, Role};
+use super::{meta, Capacity, ComponentMeta, ComponentModel, ConfigField, Role};
 use crate::calibration::Calibration;
 use crate::types::{EdgeKind, FaultKind, Node};
 
@@ -19,7 +19,7 @@ impl ComponentModel for ApiGateway {
             Role::Balancer,
             &[EdgeKind::Http],
             true,
-            vec![],
+            vec![ConfigField::toggle("circuitBreaker", false)],
             &[FaultKind::LbNodeDown],
         )
     }

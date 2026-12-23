@@ -267,6 +267,10 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub autoscale_warmup_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub autoscale_cooldown_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub retry_base_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_failure_rate: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_window_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_open_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_probe_share: Option<f64>,
 }
 }
 
@@ -365,7 +369,7 @@ pub enum RequestClass { Read, Write, Static }
 exported! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum TraceAction { Send, Serve, Reject, Down }
+pub enum TraceAction { Send, Serve, Reject, Down, Open }
 }
 
 exported! {

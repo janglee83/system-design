@@ -56,13 +56,13 @@ pub const CONDITIONAL_METRICS: &[&str] = &[
 pub const WORKLOAD_PARAMS: &[&str] = &["staticObjects", "staticShare"];
 
 /// Dynamic features (spec 6.3) this build simulates, beside database failover.
-pub const DYNAMIC: &[&str] = &["autoscaling", "retries"];
+pub const DYNAMIC: &[&str] = &["autoscaling", "circuit-breaker", "retries"];
 
 /// Behaviors (spec 6.4) this build simulates.
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 59] = [
+pub const CALIBRATION_FIELDS: [&str; 63] = [
     "autoscaleCooldownMs",
     "autoscaleIntervalMs",
     "autoscaleWarmupMs",
@@ -73,6 +73,10 @@ pub const CALIBRATION_FIELDS: [&str; 59] = [
     "cacheOpsPerInstance",
     "cacheQueueSeconds",
     "cacheServiceMs",
+    "cbFailureRate",
+    "cbOpenMs",
+    "cbProbeShare",
+    "cbWindowMs",
     "cdnCostPerMonth",
     "cdnRpsPerNode",
     "cdnServiceMs",
@@ -287,6 +291,7 @@ mod tests {
             c.config_keys["web-server"],
             vec![
                 "autoscale",
+                "circuitBreaker",
                 "cpu",
                 "maxReplicas",
                 "memoryGb",

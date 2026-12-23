@@ -1,0 +1,80 @@
+{
+  "id": "breaker-sheds-overloaded-db-with",
+  "description": "The same fault with a circuit breaker on the web tier: it opens when most calls fail, fails them fast instead, and only probes the database, so requests stop waiting in the database queue: p50 drops and slightly more requests succeed.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3,
+          "config": {
+            "circuitBreaker": true
+          }
+        },
+        {
+          "id": "pg",
+          "kind": "postgres",
+          "config": {
+            "readReplicas": 1
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "e3",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 6000,
+      "writeRatio": 0.3,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "db-overloaded",
+        "target": "pg",
+        "atMs": 3000
+      }
+    ],
+    "seed": 15
+  },
+  "expect": {
+    "p50": {
+      "<=": 60
+    },
+    "availability": {
+      ">=": 0.37
+    }
+  },
+  "expectEvents": [
+    "db.overloaded",
+    "cb.open",
+    "cb.half-open"
+  ]
+}

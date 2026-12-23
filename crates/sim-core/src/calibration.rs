@@ -76,6 +76,10 @@ pub struct Calibration {
     pub autoscale_warmup_ms: f64,
     pub autoscale_cooldown_ms: f64,
     pub retry_base_ms: f64,
+    pub cb_failure_rate: f64,
+    pub cb_window_ms: f64,
+    pub cb_open_ms: f64,
+    pub cb_probe_share: f64,
 }
 
 impl Default for Calibration {
@@ -211,6 +215,14 @@ impl Default for Calibration {
             autoscale_cooldown_ms: 10_000.0,
             // Wait before the first retry; exponential backoff doubles it for each further attempt.
             retry_base_ms: 100.0,
+            // Share of failed downstream calls in one window that opens a circuit breaker.
+            cb_failure_rate: 0.5,
+            // Length of the window a circuit breaker counts failures over.
+            cb_window_ms: 1_000.0,
+            // How long an open breaker fails calls fast before it lets probes through (half-open).
+            cb_open_ms: 2_000.0,
+            // Share of calls a half-open breaker lets through to test whether the dependency recovered.
+            cb_probe_share: 0.1,
         }
     }
 }
@@ -288,6 +300,10 @@ impl Calibration {
                 autoscale_warmup_ms,
                 autoscale_cooldown_ms,
                 retry_base_ms,
+                cb_failure_rate,
+                cb_window_ms,
+                cb_open_ms,
+                cb_probe_share,
             );
         }
         c
@@ -325,6 +341,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("thirdPartySlowFactor", o.third_party_slow_factor),
         ("slowInstanceFactor", o.slow_instance_factor),
         ("autoscaleIntervalMs", o.autoscale_interval_ms),
+        ("cbWindowMs", o.cb_window_ms),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -366,6 +383,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("autoscaleWarmupMs", o.autoscale_warmup_ms),
         ("autoscaleCooldownMs", o.autoscale_cooldown_ms),
         ("retryBaseMs", o.retry_base_ms),
+        ("cbOpenMs", o.cb_open_ms),
     ];
     let unit_open = [
         (
@@ -377,6 +395,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
             o.pg_max_utilization_for_latency,
         ),
         ("dbOverloadShare", o.db_overload_share),
+        ("cbFailureRate", o.cb_failure_rate),
+        ("cbProbeShare", o.cb_probe_share),
     ];
     // Shares that may be zero but must stay below one (a key skew of 1 would divide by zero).
     let unit_low = [("cacheKeySkew", o.cache_key_skew)];

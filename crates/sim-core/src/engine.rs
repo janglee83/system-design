@@ -8,6 +8,7 @@ use crate::components::{
 };
 use crate::components::{api_gateway, cdn};
 use crate::dynamics::autoscale::Autoscaler;
+use crate::dynamics::breaker::Breaker;
 use crate::dynamics::retries::RetryState;
 use crate::faults::FaultQueue;
 use crate::histogram::Histogram;
@@ -85,6 +86,12 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
                     n.config.get("retryBackoff").and_then(ConfigValue::as_str) != Some("fixed");
                 RetryState::new(r as u8, exponential)
             }),
+        breaker: (n
+            .config
+            .get("circuitBreaker")
+            .and_then(ConfigValue::as_bool)
+            == Some(true))
+        .then(Breaker::default),
     }
 }
 
@@ -348,6 +355,7 @@ impl<'a> Engine<'a> {
 
     fn tick(&mut self) {
         self.apply_due_faults();
+        self.update_breakers();
         let lambda = self.rate_at(self.now_ms) * TICK_MS / 1000.0;
         let generated = match self.input.workload.arrivals.unwrap_or_default() {
             Arrivals::Poisson => self.traffic_rng.poisson(lambda),
@@ -398,6 +406,21 @@ impl<'a> Engine<'a> {
         }
         self.book_clients();
         self.autoscale();
+    }
+
+    /// Advances every circuit breaker at the start of a tick (R14).
+    fn update_breakers(&mut self) {
+        let now = self.now_ms;
+        for n in &mut self.nodes {
+            if let Some(code) = n.breaker.as_mut().and_then(|b| b.update(now, &self.cal)) {
+                self.events.push(SimEvent {
+                    at_ms: now as u32,
+                    node: Some(n.id.clone()),
+                    code: code.into(),
+                    params: BTreeMap::new(),
+                });
+            }
+        }
     }
 
     /// Where node i sends traffic this tick, as stages (plan 1b R5). Clients and balancers have
@@ -616,6 +639,10 @@ impl<'a> Engine<'a> {
                 self.cache_hits += served[R] * st.hit;
             }
         }
+        let pass = self.nodes[i]
+            .breaker
+            .as_ref()
+            .map_or(1.0, |b| b.pass(&self.cal));
         let algo = if self.nodes[i].routing == Routing::Split {
             usize::from(self.nodes[i].algo)
         } else {
@@ -623,6 +650,7 @@ impl<'a> Engine<'a> {
         };
         for st in stages {
             for (c, _, w) in st.targets {
+                let w = if pass < 1.0 { w * pass } else { w };
                 let sent: f64 = (0..CLASSES).map(|k| served[k] * st.frac[k] * w).sum();
                 self.nodes[c].in_algo[algo] += sent;
                 let inflow = &mut self.nodes[c].inflow;
@@ -680,6 +708,20 @@ impl<'a> Engine<'a> {
                     lat += f * acc.2;
                 }
                 *d = (ok, okd, lat);
+            }
+        }
+        let served = self.nodes[i].served;
+        if !stages.is_empty() {
+            if let Some(b) = self.nodes[i].breaker.as_mut() {
+                // Calls the breaker held back fail fast: rejected, no downstream wait (R14).
+                let pass = b.pass(&self.cal);
+                let (mut failed, mut total) = (0.0, 0.0);
+                for (k, d) in down.iter_mut().enumerate() {
+                    total += served[k] * pass;
+                    failed += served[k] * pass * (1.0 - d.0);
+                    *d = (pass * d.0, pass * d.1 + (1.0 - pass), pass * d.2);
+                }
+                b.record(failed, total);
             }
         }
         let n = &mut self.nodes[i];

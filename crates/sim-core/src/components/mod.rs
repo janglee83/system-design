@@ -254,6 +254,7 @@ pub fn autoscale_fields() -> Vec<ConfigField> {
         ConfigField::toggle("autoscale", false),
         ConfigField::integer("maxReplicas", 10.0, 1.0, 1000.0),
         ConfigField::number("targetBusy", 0.6, 0.1, 0.95),
+        ConfigField::toggle("circuitBreaker", false),
     ]
 }
 
