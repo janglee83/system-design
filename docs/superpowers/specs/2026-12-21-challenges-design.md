@@ -1,7 +1,7 @@
 # Sub-project 5: Challenges — Design
 
 Date: 2026-12-21
-Status: Draft, waiting for owner approval
+Status: Approved (2026-12-23; every recommended default accepted). Amended by the cross-contracts spec (2026-12-23)
 
 ## 1. Goal
 
@@ -368,106 +368,23 @@ file belongs to sub-project 4's area (INT-5-10).
 
 ## 11. Contracts with other sub-projects
 
-All of these are exported from `apps/web/src/features/challenges/contracts.ts`. They are
-independent of sub-project 4's lesson-progress types, so the two branches never edit the same
-file.
+**Superseded by `docs/superpowers/specs/2026-12-23-cross-contracts.md`** (§3 progress, §5
+attempts and rules, §6 Lab extension points, §7 tutor, §8 grading) and the types in
+`apps/web/src/contracts/**`. In short, for this module:
 
-### 11.1 Defined here, implemented here (local), backed by 6 later
-
-```ts
-export interface ChallengeAttemptStore {
-  addAttempt(a: Attempt): Promise<void>;                         // prunes per §9
-  listAttempts(challengeId: string, mode?: string): Promise<Attempt[]>;   // newest first
-  getAttempt(id: string): Promise<Attempt | null>;
-  resetAttempts(challengeId: string, mode?: string): Promise<void>;
-  summaries(): Promise<ChallengeSummary[]>;                      // one per challenge with attempts
-  hints(challengeId: string): Promise<HintLog>;
-  revealHint(challengeId: string, hintId: string, at: number): Promise<HintLog>;
-  resetHints(challengeId: string): Promise<void>;
-  subscribe(listener: () => void): () => void;                   // fires after any write, also from other tabs
-}
-export interface ChallengeSummary {
-  challengeId: string;
-  passed: boolean;                                   // primary mode passed (§8.4)
-  bestStars: 0 | 1 | 2 | 3;                          // over all modes
-  modes: Record<string, { best: AttemptBrief; attempts: number }>;
-  lastAttemptAt: number;
-}
-export interface HintLog { revealed: { id: string; at: number; runsBefore: number }[]; runsSinceLast: number }
-```
-
-The local adapter is IndexedDB database **`sd-challenges`**, version 1. It is separate from
-`sd-lab`, so no shared schema bump is needed. It has the stores `attempts` (key `id`; indexes
-`byChallengeMode` = `[challengeId, mode]` and `createdAt`), `hints` (key `challengeId`) and `meta`.
-Damaged records are skipped and never trusted, as `db.ts` already does. Cross-tab updates go
-through a `BroadcastChannel("sd-challenges")`. A memory fake with the same interface serves the
-unit tests.
-
-### 11.2 Read by others (sub-projects 4 and 6)
-
-```ts
-/** What Learn (4) and Profile (6) need about challenge progress. */
-export interface ChallengeProgressSource {
-  passedChallengeIds(): Promise<string[]>;
-  summary(challengeId: string): Promise<ChallengeSummary | null>;
-  subscribe(listener: () => void): () => void;
-}
-export const challengeProgress: ChallengeProgressSource;   // backed by the active ChallengeAttemptStore
-export function ChallengeBadge(props: { challengeId: string }): JSX.Element;  // stars + status, for Learn's milestones
-export const challengeHref: (id: string, mode?: string) => string;            // "/challenges/{id}?mode="
-```
-
-### 11.3 Needed from others (local defaults in this branch)
-
-```ts
-/** From 4: which lessons are done (prerequisite ticks). Default: none done. */
-export interface LessonProgressReader { doneLessonIds(): Promise<string[]>; subscribe(l: () => void): () => void }
-/** From 4: whether a level's review part of the exit check is met. Default: met. */
-export interface ReviewScoreSource { reviewMet(levelId: string): Promise<boolean> }
-```
-
-These are injected through `ChallengesProvider` (React context) with the defaults. Integration
-swaps the providers' values. Module code does not change.
-
-### 11.4 Leaderboard (6): contract only
-
-```ts
-export interface LeaderboardSubmission {
-  challengeId: string; mode: string; contentHash: string; engineVersion: string;
-  graph: Graph;                                   // the design; the server re-simulates it
-  claimed: { passed: boolean; score: number; stars: 0 | 1 | 2 | 3; costPerMonth: number };
-  attemptId: string; createdAt: number;
-}
-export interface LeaderboardClient {
-  submit(s: LeaderboardSubmission): Promise<{ accepted: boolean; rank: number | null; reason: string | null }>;
-  top(challengeId: string, mode: string, limit: number): Promise<{ name: string; costPerMonth: number; stars: number; at: number }[]>;
-}
-export function submissionFromAttempt(a: Attempt): LeaderboardSubmission;   // pure, tested here
-```
-
-Ranking is the cheapest passing design per mode (feature parity). In this branch the
-`LeaderboardClient` is `null`, and no submit button is rendered.
-
-### 11.5 AI tutor (6): contract only
-
-```ts
-/** What an "explain this result" or "ask about the challenge" feature may read. No solutions. */
-export interface AttemptContext {
-  challenge: Pick<PublicChallenge, "id" | "title" | "goals" | "limits" | "modes">;
-  mode: string; attempt: Attempt | null; hintsRevealed: string[];
-  includeDesign: boolean;   // the learner's choice (feature parity: "can optionally see the design")
-}
-export function attemptContext(...): AttemptContext;   // pure, tested here
-```
-
-### 11.6 Engine kinds, generically
-
-The module never lists component kinds, fault kinds or metric keys. Goal labels use the existing
-`goalLabel`/`metric.*` keys. Mode conditions are generated from `fault.*` and `workload` keys.
-Allowed kinds render through the existing component labels and art. A challenge becomes playable
-when its kinds appear in the engine's `listComponents()` (the existing `readiness`). When engine
-1b adds kinds, metrics or faults, no change is needed here beyond catalog keys that 1b already
-owns (INT-5-9 verifies it).
+- Challenge results and hint reveals are written to the shared `ProgressStore` as `challenge`
+  changes (causes `challenge.attempted`, `challenge.passed`, `hint.revealed`). On this branch the
+  store is `attemptDerivedProgress`, which reads them back from the attempt store.
+- The `ChallengeAttemptStore` (§9: full graphs, history, diff) stays this module's, with the local
+  IndexedDB adapter `sd-challenges` and a memory fake.
+- Locks and prerequisite ticks use `ProgressSelectors` over a `ProgressSnapshot`. The branch has
+  local implementations, and the review part of the level gate is assumed met until INT-C-4.
+- The submission is the graph-only `AttemptSubmission`. `ChallengeRules` is implemented here as
+  `createChallengeRules` (pure, server-safe). The tutor context is built on the server (sp6), so
+  `attemptContext` is dropped.
+- The Lab host is `extensions` plus `LabExtensionContribution`s by id (`challenge` = order 0).
+  Start resolvers are `[challengeStart, templateStart]`.
+- Engine kinds are read generically (§11.6 of the earlier text still holds).
 
 ## 12. "Where did it break?" diagnosis quiz
 

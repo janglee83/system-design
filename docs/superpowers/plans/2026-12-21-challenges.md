@@ -35,6 +35,8 @@ which keeps the parallel branches free of lockfile conflicts.
 
 **Spec:** `docs/superpowers/specs/2026-12-21-challenges-design.md`
 
+**Contracts:** `docs/superpowers/specs/2026-12-23-cross-contracts.md` (§11.2 amends this plan; see "Contracts amendments" below), `apps/web/src/contracts/**`
+
 **Previous plans (style, APIs):** `docs/superpowers/plans/2026-10-20-app-lab.md`,
 `docs/superpowers/plans/2026-10-20-content-format.md`
 
@@ -42,6 +44,35 @@ which keeps the parallel branches free of lockfile conflicts.
 plan.
 
 **Branch:** `feat/sp5-challenges`, from `release/v1` (7e0518e). The PR targets `release/v1`.
+
+## Contracts amendments (2026-12-23)
+
+This plan adopts `docs/superpowers/specs/2026-12-23-cross-contracts.md` (§11.2) and the shared
+types in `apps/web/src/contracts/**`. **Where this section and a task below disagree, this section
+wins.** `src/contracts/**` is never edited from this branch. If a contract must change, stop and
+report.
+
+**Owner answers to the open contract questions:**
+
+- Counters (`ModeRecord.attempts`) merge by the maximum across devices.
+- Unlocking trusts the browser's grade.
+- Only `draft` carries a status label ("Bản nháp"). Every status is listed. All authored challenges
+  are `draft` today, so their rows and briefs show the pill.
+
+| Task | Amendment |
+|---|---|
+| Global | Shared types come from `@/contracts`. Spec §11 now points to the contracts spec. The INT-5-* table at the end is replaced by pointers to the integration plan (`docs/superpowers/plans/2026-12-23-integration.md`, INT-C-*). |
+| 1 | `contracts.ts` re-exports `AttemptGrade`, `Stars`, `AttemptSubmission`, `LeaderboardClient`, `ChallengeRules`, `AttemptService` and `ChallengeRecord`/`ModeRecord` from `@/contracts`, and exports the module's own helpers (`challengeHref`, `ChallengeBadge`, `submissionFromAttempt`, `createChallengeRules`). **Deleted:** `ChallengeProgressSource`, `LessonProgressReader`, `ReviewScoreSource`, `LeaderboardSubmission`, `AttemptContext`. The provider is `ChallengesProvider({ store?, progress?, attempts?, leaderboard?, reviewPolicy? })`: `progress: ProgressStore` (default `attemptDerivedProgress(store)`), `attempts: AttemptService \| null` (default `null`), `leaderboard: LeaderboardClient \| null` (default `null`), and the branch-only `reviewPolicy: "assume-met" \| "snapshot"` (default `"assume-met"`; INT-C-4 flips it). `useProgressSnapshot()` reads `progress` (load plus subscribe). |
+| 3 | The heading constant is `CHALLENGE_HEADINGS` typed `HeadingTable["challenge"]` (roles `scenario`, `outcome`, `hints`). |
+| 4 | `STAR_RULE = { bonusRatio: 0.8 } satisfies StarRule`, and `BONUS_RATIO = STAR_RULE.bonusRatio`. `AttemptGrade` is the contract type. |
+| 6 | Add `challengeRecordFromAttempts(challengeId, attempts, hintIds, updatedAt): ChallengeRecord` (pure; one `ModeRecord` per mode from `betterAttempt`; `attempts` = count per mode; `firstPassedAt` = the earliest passed `createdAt`). Test: folding it into an empty snapshot gives `challengePassed` equal to `summarize().passed`. |
+| 7 | `challengeLock(levelId, levels, snapshot, selectors, reviewPolicy)`. `selectors` = `Pick<ProgressSelectors, "challengePassed" \| "reviewMet" \| "doneLessonIds" \| "bestStars">`. The branch implements them locally in `model/progress-selectors.ts` against the contract types (INT-C-4 swaps in sp4's `ProgressSelectors`). The tests build `ProgressSnapshot`s, not callbacks. `prereqState` reads `selectors.doneLessonIds(snapshot)`. |
+| 8, 9 | The hint log keeps `runsSinceLast`/`runsBefore` locally for pacing (`sd-challenges` `hints` store). A reveal also calls `progress.apply({ type: "challenge", record }, "hint.revealed")` with `hintsRevealed` updated. Add `store/attempt-derived-progress.ts`: `attemptDerivedProgress(store): ProgressStore` (`backend: "memory"`, `persistent` = the attempt store's). Its `load` folds `summaries()` and hint logs through `challengeRecordFromAttempts`. Its `apply`/`merge` write nothing (the attempt store already holds the data) and notify subscribers with a fresh `load()`. `reset` resets attempts and hints. It passes the read half of sp4's progress contract, re-implemented locally as `store/progress-port.contract.ts` against `@/contracts` types: `load` never rejects, subscribe and unsubscribe, idempotent `apply`, and the snapshot has `formatVersion: 1` with empty `lessons`/`levelReviews`. |
+| 10 | The list's passed state and stars come from `useProgressSnapshot()` through the local selectors. History stays on the attempt store. Rows and briefs show the "Bản nháp" pill on `draft` only (`StatusPolicy`). |
+| 13 | Host shape per contracts §6. The prop is `extensions?: ReactNode` (`LabAppExtensionProps`). `lab-extension.ts` exposes `LabExtensionHost`, `useLabExtension(contribution)` (registers by `id`, replaces on re-register, removes on unmount) and `useLabExtensions(): LabExtensionList` (sorted by `order`). `GoalsStrip` renders every `goalsExtra` in order. `Verdict` renders every `verdictTag` and `verdictActions` in order and only the lowest-order `verdictScore`, and chains `onWhy` (each handler's `next` calls the following one, the last `next` is `showWhy`). `dropStartQuery` in `LabApp.tsx` deletes every key of `const START_KEYS = ["template","challenge","mode","attempt","lesson","v"] as const satisfies readonly LabStartQueryKey[]`. The regression snapshot is unchanged. |
+| 14 | Refactor `lab/page.tsx` to `const resolvers: LabStartResolver[] = [challengeStart, templateStart]` (`challengeStart` wraps `loadChallenge` + `designFromChallenge` + the localized name; `templateStart` returns null, because templates are built on the client once the component list is known, so `template` stays a prop). This is behaviour-preserving: the existing e2e passes unchanged. `attempt` is read through `LabStartQuery`. The resolvers live in `src/features/challenges/lab/start.ts` (`challengeStart`) and next to the page (the list). `extensions` (not `extension`) receives the challenge extension. |
+| 15 | After each official attempt: `progress.apply({ type: "challenge", record: challengeRecordFromAttempts(...) }, passed ? "challenge.passed" : "challenge.attempted")`. When `attempts` is set, also `attempts.submit(submissionFromAttempt(a))` (fire and forget; a failure toasts). It is `null` on this branch, so a unit test with a fake service covers it. |
+| 19 | `submissionFromAttempt(a): AttemptSubmission` with exactly the contract's fields (graph only, `modeId`, `hintsUsed`, `claimed`). A type test asserts that it has no `workload`, `faults`, `seed` or `calibration`. **Delete** `attemptContext` (the tutor builds context on the server, contracts §7). Add `model/rules.ts`: `createChallengeRules(entries: { challenge: Challenge; contentHash: string }[]): ChallengeRules`. It is pure and server-safe (no `"use client"`, no DOM, no `node:` import), built on `officialCheck`'s graph parts (locked, limits, overrides) and `designFromChallenge`'s scenario merge. Tests: every mode's reference passes and every naive fails through `@sd/sim/node` with `buildChallengeInput` + `challengeGoals`; a calibration or per-node override gives `attempt.overrides`; a changed locked node gives `attempt.locked`; too many nodes gives `attempt.limits`; `get` never returns `reference`/`naive`. A server-only `loadChallengeRules()` in `content/rules-server.ts` builds it from `content/` for later use (INT-C-13). |
 
 ## Rulings on spec ambiguities
 
@@ -77,6 +108,7 @@ any ruling before Task 1.
 | R24 | Evidence shuffle | `mulberry32(input.seed * 2654435761 >>> 0)`. It is the same PRNG as the Lab's random fault (app-lab R20), copied into the module rather than imported, so neither module depends on the other's internals |
 | R25 | i18n | Every new key sits under `challenges.*`. Sub-namespaces are `list`, `brief`, `modeCard`, `rules`, `attempt`, `official`, `result`, `hints`, `history`, `diff`, `quiz`, `coach`, `lock`, `status`, `stars`, `storage`. Existing keys are reused read-only. Both catalogs are written separately in natural language |
 | R26 | Commit messages | Given in each task. No attribution trailers (owner rule) |
+| R27 | Contract defaults | Counters merge by max across devices; unlocking trusts the browser; only `draft` shows a status pill (owner, 2026-12-23) |
 
 ## Global Constraints
 
@@ -118,10 +150,10 @@ any ruling before Task 1.
 | File | Task | Change |
 |---|---|---|
 | `apps/web/src/lab/run/lab-extension.ts` | 13 | **New.** `LabExtensionContext` (default `null`) and `useLabExtension()` |
-| `apps/web/src/lab/LabApp.tsx` | 13 | Optional prop `extension?: React.ReactNode`, rendered inside `ReactFlowProvider` |
+| `apps/web/src/lab/LabApp.tsx` | 13 | Optional prop `extensions?: React.ReactNode` inside `LabExtensionHost`; `dropStartQuery` deletes every `LabStartQueryKey` |
 | `apps/web/src/lab/run/GoalsStrip.tsx` | 13 | Renders `ext?.goalsExtra` after the goal chips |
 | `apps/web/src/lab/run/Verdict.tsx` | 13 | Renders `ext?.verdictScore`, `ext?.verdictTag` and `ext?.verdictActions`. `ext?.onWhy(showWhy)` wraps the "Hỏng ở đâu?" click when present |
-| `apps/web/app/[locale]/(shell)/lab/page.tsx` | 14 | Loads playable `PublicChallenge`s, reads `?attempt=`, passes `extension` |
+| `apps/web/app/[locale]/(shell)/lab/page.tsx` | 14 | Start-resolver refactor (`[challengeStart, templateStart]`), loads playable `PublicChallenge`s, reads `attempt`, passes `extensions` |
 | `apps/web/app/[locale]/(shell)/challenges/page.tsx` | 10 | Renders `ChallengeList` (route owned by this sub-project) |
 | `apps/web/app/[locale]/(shell)/challenges/[id]/page.tsx` | 11 | **New** route |
 | `apps/web/messages/vi.json`, `apps/web/messages/en.json` | 1, and each UI task | Keys inside `challenges` only |
@@ -864,20 +896,18 @@ Use the existing helpers (`addAt`, `connectByDrag`, `runOnce`) read-only.
 
 ## Integration tasks (not executed in this branch)
 
-Each task below connects this module to another sub-project. They run on a separate integration
-branch after `feat/sp5-challenges` and the other feature branches land in `release/v1`. Nothing
-here is wired in this branch. Every contract has a local default or fake (Task 1).
+The INT-5-* table this section held is replaced by the integration plan
+(`docs/superpowers/plans/2026-12-23-integration.md`). Where this module connects to another one:
 
-| Id | Modules | Contract | What to wire | Acceptance test |
-|---|---|---|---|---|
-| INT-5-1 | 5 ↔ 4 (Learn path) | `challengeHref`, `ChallengeBadge` (spec §11.2) | Learn's milestone cards (`LearningPath.Milestone`) link to `challengeHref(id)` instead of `/lab?challenge=`, and render `<ChallengeBadge challengeId>` | E2E: pass `c-l0-first-launch` standard → `/vi/learn` shows "Đã qua · 2/3 sao" on its milestone, and its title opens the brief |
-| INT-5-2 | 5 ↔ 4 (level gating, review) | `ChallengeProgressSource.passedChallengeIds()` → 4; `ReviewScoreSource.reviewMet(level)` → 5 | Learn's `lockReasonLevel` reads passed challenges from `challengeProgress` (not `Progress.passedChallenges`). `ChallengesProvider` gets sub-project 4's real `ReviewScoreSource` (level review ≥ `reviewMinScore`) | E2E: pass the L0 exit standard mode with the review not done → L1 stays locked on both Learn and Challenges. Do the review → both unlock. Unit: one shared fixture gives the same lock state from both pages |
-| INT-5-3 | 5 ↔ 4 (lesson progress) | `LessonProgressReader` (spec §11.3) | `ChallengesProvider.lessons` = sub-project 4's lesson progress adapter | E2E: finish `l0-database-basics` → the first-launch brief ticks it, and Start no longer asks to confirm for it |
-| INT-5-4 | 5 ↔ 6 (accounts) | `ChallengeAttemptStore` (spec §11.1), the shared `describeAttemptStore` suite | Account-backed adapter selected when signed in. One-time import of local `sd-challenges` attempts and hints on first sign-in, deduplicated by attempt id | The contract suite passes against the account adapter (test server). E2E: local attempts appear after sign-in on a second browser context |
-| INT-5-5 | 5 ↔ 6 (leaderboard) | `LeaderboardClient`, `LeaderboardSubmission`, `submissionFromAttempt` (spec §11.4) | Provide a client in `ChallengesProvider`. A "submit" action on a passed best attempt. **The server re-simulates the graph for the mode and ignores `claimed`** (spec §14) | Server test: a submission with an edited `claimed` cost or a non-passing graph is rejected; a genuine one ranks by cost. E2E: the submit button appears only with a client |
-| INT-5-6 | 5 ↔ 6 (AI tutor) | `AttemptContext`, `attemptContext()` (spec §11.5) | "Explain this result" in the verdict actions and "Ask about the challenge" in the hints sheet pass `attemptContext`. AI-chosen chaos mode adds a generated mode through the same `PublicMode` shape | Unit: the request body built for the AI never contains `reference`, `naive` or unrevealed hint text, and contains the graph only when `includeDesign`. E2E with a fake AI endpoint |
-| INT-5-7 | 5 ↔ 6 (profile) | `ChallengeProgressSource` | Profile overview, activity feed and skills map read summaries and attempts | E2E: a pass appears in the activity feed with stars |
-| INT-5-8 | 5 ↔ 7/2 (content format) | Optional `difficulty` (1–3), optional `bonus` goals, optional mode description keys in `challenge.json`, validated by `crates/content` | `list-data.ts` uses `difficulty` when present (else R10). `gradeAttempt` sends the authored bonus goals with the run and reads them from the engine verdict (else `BONUS_RATIO`). Mode cards use the authored description when present | Validator unit tests for the new fields. A challenge with `difficulty: 3` filters as hard. A challenge with an authored bonus gets ★★★ only when the engine passes that bonus goal |
-| INT-5-9 | 5 ↔ engine 1b | Generic kinds, faults and metrics (spec §11.6) | No code change expected. Verify that challenges needing 1b kinds become `ready`, that their fault conditions and metric goals render from the catalogs, and that the e2e ★ designs are re-measured | E2E on one 1b challenge (for example an L1 cache challenge): brief → attempt → graded run with stars. The catalog completeness test covers the new metric keys |
-| INT-5-10 | 5 ↔ shell and 4 (search, onboarding, help, dead code) | `challengeHref` | Command palette challenge items open the brief. The first-run checklist's last step opens the first challenge's brief. The Help menu gets "Replay the challenge guide". Remove the unused `ChallengesView` from `src/learn/LearnView.tsx` | `shell.spec.ts`'s "finds a challenge in Vietnamese" expects the brief URL. The help menu item replays the coach. Lint finds no reference to `ChallengesView` |
-| INT-5-11 | 5 ↔ 4 (markdown) | `Block`/`Inline` (spec §3.2) | If sub-project 4 ships a shared prose renderer, render challenge prose with it and delete `ui/Prose.tsx` (keep the parser or adopt 4's) | `Prose`/brief component tests pass unchanged against the shared renderer. No `dangerouslySetInnerHTML` |
+| Was | Now | What it wires to this module |
+|---|---|---|
+| INT-5-1, INT-5-10 | INT-C-5 | Learn milestones and the palette use `challengeHref` and `ChallengeBadge`; Help menu replays the coach; `ChallengesView` deleted |
+| INT-5-2, INT-5-3 | INT-C-4 | `ChallengesProvider.progress` = sp4's shared store; `reviewPolicy: "snapshot"`; `attemptDerivedProgress` and the local selectors removed; backfill of `sd-challenges` via `challengeRecordFromAttempts` |
+| INT-5-4 | INT-C-12 | `ChallengesProvider.attempts` = sp6's `AttemptService`; `describeAttemptStore` against the account adapter |
+| INT-5-5 | INT-C-13 | sp6's verifier uses `createChallengeRules` + the content loader; leaderboard |
+| INT-5-6 | INT-C-19 | Tutor button in the hints sheet, verdict actions and mode picker; AI chaos |
+| INT-5-7 | INT-C-15 | Profile reads the snapshot and attempts |
+| INT-5-8 | INT-C-10 | `difficulty`, authored bonus goals, mode descriptions |
+| INT-5-9 | INT-C-2, INT-C-9 | Readiness through sp4's `ReadinessCheck`; every authored challenge plays |
+| INT-5-11 | INT-C-6 | The brief renders with sp4's prose renderer; `ui/Prose.tsx` deleted |
+| — | INT-C-18 | sp6's `tutor` contribution registers through this branch's Lab host |
