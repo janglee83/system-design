@@ -19,13 +19,17 @@ parallel stages. Pure Node helpers in `scripts/content-workflow/` make the gate 
 **Format spec and rulings:** `docs/superpowers/specs/2026-10-20-content-format-design.md`,
 `docs/superpowers/plans/2026-10-20-content-format.md` (R1–R21)
 
+**Cross-sub-project contracts:** `docs/superpowers/specs/2026-12-23-cross-contracts.md` (§11.4
+lists this plan's amendments; applied on 2026-12-23). App-facing integration is scheduled in
+`docs/superpowers/plans/2026-12-23-integration.md` (INT-C-*).
+
 **Tech stack:** Docker dev container (`./dev <cmd>`, Rust 1.85.1, Node 24, pnpm 10); serde,
 serde_json, rayon, clap, insta, assert_cmd, tempfile (all already in `Cargo.lock`); `node --test`.
 
 ## Rulings and owner decisions
 
-Rulings R-1 to R-8 are what this plan implements. D1 to D10 need the owner's answer before Phase
-3; each shows the default this plan assumes.
+Rulings R-1 to R-8 are what this plan implements. The owner accepted every recommended default
+D1–D10 on 2026-12-23; the rows show the accepted value.
 
 | # | Topic | Ruling / recommended default |
 |---|---|---|
@@ -41,7 +45,7 @@ Rulings R-1 to R-8 are what this plan implements. D1 to D10 need the owner's ans
 | D2 | PR granularity | **Default:** one PR per level (L1 … L6), each batch a commit series inside it. Alternative: one PR per batch. |
 | D3 | Reviewer set | **Default:** 4 reviewers (accuracy, pedagogy, bilingual, originality), max 2 fix rounds, then park. |
 | D4 | Originality corpus | **Default:** enabled. Gitignored `.content-corpus/` with short plain-text extracts of cited pages; `lint --corpus` blocks a shared run of 10+ words. Alternative: reviewer judgement only. |
-| D5 | Status on merge | **Default:** items land as `"review"`; after the spot-check the owner approves the flip to `"published"` in the same PR. |
+| D5 | Status on merge | **Accepted:** items land as `"review"`; after the spot-check the owner approves the flip to `"published"` in the same PR. This is the workflow's own release record: the app lists every status and shows drafts with a "Bản nháp" pill (contracts A8, `StatusPolicy`). |
 | D6 | Experiment → reading conversion | **Default:** not allowed without per-item owner approval. Gap-blocked experiments wait. |
 | D7 | Models | **Default:** Opus 5.5 for every agent. Option: Sonnet 5.5 for pedagogy and bilingual review (about 10 % cheaper). |
 | D8 | Spot-check sample | **Default:** every challenge, every disputed or 2-round item, and 25 % of the other lessons (at least 2), chosen deterministically by `sample.mjs`. |
@@ -292,6 +296,15 @@ plus `@seed<n>`.
 
 ### Task 10: lint rules (number parity, banned terms, quotes, length, untranslated)
 
+**Heading table (contracts §4, §11.4):** `lint.rs` holds `HEADINGS`, a mirror of the app's
+`HeadingTable` (`apps/web/src/contracts/content.ts`) for the `lesson` roles (`outcome`, `picture`,
+`terms`, `misconceptions`, `experiment`, `questions`, `feedback`, `takeaways`) and the `challenge`
+roles (`scenario`, `outcome`, `hints`) in `vi` and `en`, with a comment naming the TS constant as
+its twin. Concept roles are added when sp4 defines their strings. INT-C-6 adds the test that
+compares the two tables. Per-section number parity looks sections up by role through this table.
+A unit test asserts that `HEADINGS` equals the headings `prose_check.rs` requires, so the mirror
+cannot drift from the validator.
+
 **Interfaces:** `pub fn lint(tree: &ContentTree, cfg: &LintConfig, corpus: Option<&Corpus>) -> LintReport`;
 `LintConfig { banned: Vec<String>, number_allow: BTreeMap<String, Vec<String>> }` read from
 `<dir>/lint.json` (missing file = empty config).
@@ -362,7 +375,9 @@ plus `@seed<n>`.
   definition.
 - [ ] **Step 2:** update `content-researcher.md` with a pipeline section: research-owner mode vs
   author mode; claims files; the author → driver contract (spec §7.1); the max-6 mechanical loop;
-  that it writes only its own item paths; parked-item reporting; and "measure, never guess".
+  that it writes only its own item paths; parked-item reporting; and "measure, never guess". It
+also says that an experiment item's keyed misconceptions and feedback feed the tutor and the
+bench through `ProseText` (contracts §4), so keys stay exactly `M*`, `A`–`F`, `q*` and `h*`.
 - [ ] **Step 3:** **stop and ask the owner to review the agent files (D10).** Continue only after
   approval.
 - [ ] **Step 4:** commit `chore(agents): content author pipeline role and four content reviewers`.
@@ -419,11 +434,15 @@ plus `@seed<n>`.
 - [ ] **Step 4:** owner spot-check of both items (both are always sampled in the pilot).
 - [ ] **Step 5:** commits: one per item (`content: add <id>`), and
   `docs(content-workflow): pilot measurements`.
+- [ ] **Step 6:** stop. Record the measured cost per item against contracts A6 (about $2.6 per
+  item) in the report to the owner. No batch runs after the pilot without the owner's go-ahead.
 
 ## Phase 3: Level batches on the current engine
 
 Every batch task has the same steps:
 
+0. **Owner go-ahead for this level's batch** (money-spending, contracts A6 and §10). Without it,
+   stop.
 1. `git fetch && git rebase origin/release/v1`, then `content curriculum` if `curriculum.json`
    conflicts (never hand-merge it).
 2. `content queue content --level <L> --batch-size 8 --json`. The batch is exactly the queue's
@@ -490,16 +509,20 @@ Experiments `l6-capacity-planning`, `l6-cost-tradeoffs`; reading `l6-multi-regio
 
 ## Integration tasks (not executed in this branch)
 
-Each task connects this sub-project to another module. None of them runs here. The coordinator
-schedules each one after the modules it names are merged into `release/v1`.
+Each task connects this sub-project to another module. None of them runs here. The integration
+plan (`docs/superpowers/plans/2026-12-23-integration.md`) schedules all of them, and its INT-C-*
+tasks are authoritative where they differ from the detail below: INT-7-1, -4 and -12 → INT-C-1;
+INT-7-6 → INT-C-6; INT-7-7 → INT-C-9; INT-7-8 → INT-C-8; INT-7-5 and -9 → INT-C-10; INT-7-10 →
+INT-C-17; INT-7-2 → INT-C-21; INT-7-3 → INT-C-22; INT-7-11 → INT-C-23. The content-only tasks
+(INT-7-2, -3, -4, -11) keep their detail here too.
 
 ### INT-7-1: Re-check readiness after engine 1b
 
 - **Modules:** `crates/content` (queue, curriculum) × engine 1b (`sim-core` capabilities,
   `content/levels.json` `engine.planned` and `engineGaps`).
-- **Contract:** when 1b builds a feature, the same PR removes its name from `engine.planned`
-  (components, faults, dynamic, behaviors) and removes or empties each `engineGaps` entry it
-  closes. `sim_core::capabilities()` reports every built component, fault and metric. The queue
+- **Contract:** 1b does not edit `levels.json` on its branch. INT-C-1 moves the built names out
+  of `engine.planned` (components, faults, dynamic, behaviors) and deletes the 14 resolved
+  `engineGaps`. `sim_core::capabilities()` reports every built component, fault and metric. The queue
   needs no code change.
 - **Wire:** rebase onto `release/v1` with 1b merged; run `content queue content --json`; diff it
   against the Task 25 snapshot.
@@ -573,12 +596,9 @@ schedules each one after the modules it names are merged into `release/v1`.
 
 ### INT-7-8: Status semantics in the app
 
-- **Modules:** `lesson.json`/`challenge.json` `status` × sp4/sp5.
-- **Contract:** to be decided with sp4/sp5. Proposal: `published` is listed for learners, `review`
-  is visible only in a preview mode, and `draft` is hidden.
-- **Wire:** the app filters by status; the D5 flip becomes the release switch.
-- **Acceptance:** an e2e test shows that a `review` item is hidden in the normal build and shown
-  in preview.
+No app change. Every status is listed and `draft` carries the "Bản nháp" pill (contracts A8,
+`StatusPolicy`). D5's flip to `published` stays the workflow's release record. (Scheduled as
+INT-C-8 in the integration plan only to confirm this.)
 
 ### INT-7-9: Format changes from sp4/sp5 (or 1b)
 

@@ -1,7 +1,7 @@
 # Sub-project 7: Multi-agent content workflow — Design
 
 Date: 2026-12-21
-Status: Draft, waiting for owner approval
+Status: Approved 2026-12-23 (every default D1–D10). Amended to `docs/superpowers/specs/2026-12-23-cross-contracts.md` §11.4.
 Branch: `feat/sp7-content-workflow` (from `release/v1` = `main` 7e0518e)
 
 ## 1. Goal
@@ -332,8 +332,9 @@ items re-enter at Stage 6 with the owner's notes as blocking findings.
 ### 8.4 Status
 
 Items that pass G1–G6 land with `status: "review"`. The owner's spot-check approval flips the
-batch to `"published"` in a final commit on the same PR (D5). How the app treats each status
-belongs to sp4/sp5 (INT-7-8).
+batch to `"published"` in a final commit on the same PR (D5). That flip is the workflow's own
+release record. The app lists every status and shows `draft` with a "Bản nháp" pill (contracts
+A8, `StatusPolicy`), so INT-7-8 needs no app change.
 
 ## 9. Batch report (PR description)
 
@@ -382,7 +383,8 @@ updates this table.
 
 ## 12. Integration tasks (not executed in this branch)
 
-The details are in the plan's final section. Summary:
+The details are in the plan's final section. The integration plan
+(`docs/superpowers/plans/2026-12-23-integration.md`) schedules them as INT-C-* tasks. Summary:
 
 | Id | Modules | Connection |
 |---|---|---|
@@ -393,7 +395,7 @@ The details are in the plan's final section. Summary:
 | INT-7-5 | content format × engine 1b | Authored items declaring `dynamic`/`behaviors` (open item from the content-format plan) feed queue and claims |
 | INT-7-6 | content × sp4 reader | Every authored lesson renders in VI and EN |
 | INT-7-7 | content × sp5 player | Every authored challenge plays; reference passes and naive fails in the app worker |
-| INT-7-8 | content status × sp4/sp5 | Meaning of `draft`/`review`/`published` in the app |
+| INT-7-8 | content status × sp4/sp5 | No app change: every status listed, `draft` pill (A8) |
 | INT-7-9 | content format × sp4/sp5 | Any format change migrates content and claims files |
 | INT-7-10 | content × sp6 AI | AI feedback reads keyed misconceptions and feedback read-only |
 | INT-7-11 | content × future engine plans | Ranked list of the uncovered gaps blocking 86 items |
