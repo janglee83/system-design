@@ -6,6 +6,8 @@ use sim_core::{simulate, SimInput};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod content_workflow;
+
 #[derive(Parser)]
 #[command(
     name = "sim-cli",
@@ -96,6 +98,18 @@ enum ContentCmd {
         #[arg(long)]
         json: bool,
     },
+    /// List roadmap stubs that can be written on today's engine, grouped into batches.
+    Queue {
+        dir: PathBuf,
+        /// Only this level (L0 to L6).
+        #[arg(long)]
+        level: Option<String>,
+        /// Eligible items per batch (default: all in one batch).
+        #[arg(long)]
+        batch_size: Option<usize>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 fn print_report(r: &content::Report, json: bool) {
@@ -109,6 +123,12 @@ fn print_report(r: &content::Report, json: bool) {
 /// Exit codes: 0 no blocking issue, 1 any blocking issue, 2 unusable directory.
 fn content_cmd(cmd: ContentCmd) -> ExitCode {
     match cmd {
+        ContentCmd::Queue {
+            dir,
+            level,
+            batch_size,
+            json,
+        } => content_workflow::queue(&dir, level.as_deref(), batch_size, json),
         ContentCmd::Validate { dir, json } => match content::validate_dir(&dir) {
             Err(e) => {
                 eprintln!("{e}");

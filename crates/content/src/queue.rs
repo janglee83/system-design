@@ -63,6 +63,58 @@ pub struct Batch {
     pub prerequisite_stubs: BTreeMap<String, Vec<String>>,
 }
 
+impl QueueStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            QueueStatus::Authored => "authored",
+            QueueStatus::Eligible => "eligible",
+            QueueStatus::WaitsPlanned => "waits-planned",
+            QueueStatus::WaitsGap => "waits-gap",
+        }
+    }
+}
+
+impl Queue {
+    /// One line per item (`<status> <id> [missing=…] [gaps=…]`), then per batch its items, note
+    /// owners and stub prerequisites, then a summary line.
+    pub fn to_text(&self) -> String {
+        let mut s = String::new();
+        for i in &self.items {
+            s.push_str(&format!("{} {}", i.status.as_str(), i.id));
+            if !i.missing.is_empty() {
+                s.push_str(&format!(" missing={}", i.missing.join(",")));
+            }
+            if !i.gaps.is_empty() {
+                s.push_str(&format!(" gaps={}", i.gaps.join(",")));
+            }
+            s.push('\n');
+        }
+        for b in &self.batches {
+            s.push_str(&format!("batch {}: {}\n", b.index, b.items.join(" ")));
+            for (note, owner) in &b.research_owners {
+                s.push_str(&format!("  research {note} <- {owner}\n"));
+            }
+            for (item, stubs) in &b.prerequisite_stubs {
+                s.push_str(&format!(
+                    "  stub-prerequisites {item}: {}\n",
+                    stubs.join(",")
+                ));
+            }
+        }
+        let count = |st: QueueStatus| self.items.iter().filter(|i| i.status == st).count();
+        s.push_str(&format!(
+            "{} items: {} authored, {} eligible, {} waits-planned, {} waits-gap; {} batches\n",
+            self.items.len(),
+            count(QueueStatus::Authored),
+            count(QueueStatus::Eligible),
+            count(QueueStatus::WaitsPlanned),
+            count(QueueStatus::WaitsGap),
+            self.batches.len()
+        ));
+        s
+    }
+}
+
 fn status(authored: bool, reading: bool, missing: &[String], gaps: &[String]) -> QueueStatus {
     if authored {
         QueueStatus::Authored
@@ -453,5 +505,30 @@ mod tests {
         assert_eq!(q.batches[0].items, vec!["l1-fx-next", "c-l1-fx-exit"]);
         assert!(q.batches[0].prerequisite_stubs.is_empty());
         assert_eq!(q.batches[0].research_owners["fx-capacity"], "l1-fx-next");
+    }
+
+    #[test]
+    fn text_shows_batches_owners_and_stub_prerequisites() {
+        let mut t = good_tree();
+        edit_levels(&mut t, |v| {
+            add_stub_with(
+                v,
+                "L0",
+                "l0-fx-c",
+                "reading",
+                json!({}),
+                &["l0-fx-planned"],
+                &["fx-capacity"],
+            );
+        });
+        let text = queue(&t, None, Some(4)).unwrap().to_text();
+        assert!(text.contains("eligible l0-fx-c\n"), "{text}");
+        assert!(text.contains("batch 1: l0-fx-c\n  research fx-capacity <- l0-fx-c\n  stub-prerequisites l0-fx-c: l0-fx-planned\n"), "{text}");
+        assert!(
+            text.ends_with(
+                "5 items: 3 authored, 1 eligible, 0 waits-planned, 1 waits-gap; 1 batches\n"
+            ),
+            "{text}"
+        );
     }
 }
