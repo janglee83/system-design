@@ -34,6 +34,7 @@ pub(crate) mod structure;
 pub use curriculum::{curriculum, curriculum_json, Curriculum};
 
 // Content workflow (docs/superpowers/specs/2026-12-21-content-workflow-design.md).
+pub mod claims;
 pub mod queue;
 pub mod workflow_issue;
 pub use report::{ItemKind, ItemReport, Readiness, Report, RunSummary};
