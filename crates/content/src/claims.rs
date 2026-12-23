@@ -714,8 +714,93 @@ fn check_sweep(
     None
 }
 
-fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<WorkflowIssue> {
+/// Is `measured` within `pct` % of `threshold`? Availability is compared as unavailability
+/// (1 − value): 1.0 against 0.98 is far (0 vs 0.02), not "2 % away". A threshold of 0 has no
+/// relative margin and never warns.
+fn thin(metric: &str, measured: f64, threshold: f64, pct: f64) -> bool {
+    let (m, v) = if metric == "availability" {
+        (1.0 - measured, 1.0 - threshold)
+    } else {
+        (measured, threshold)
+    };
+    v != 0.0 && ((m - v) / v).abs() * 100.0 < pct
+}
+
+/// Every run the item's goals are graded on: each choice, or each mode's two designs.
+fn graded_runs(t: &Target<'_>) -> Vec<(RunRef, Vec<sim_core::Goal>)> {
+    match t {
+        Target::Lesson { exp, .. } => exp
+            .choices
+            .iter()
+            .map(|c| (RunRef::Choice(c.id.clone()), exp.goals.clone()))
+            .collect(),
+        Target::Challenge(c) => c
+            .modes
+            .iter()
+            .flat_map(|m| {
+                let goals = crate::challenge::goals_for(c, m);
+                [DesignKind::Reference, DesignKind::Naive]
+                    .map(|d| (RunRef::Mode(m.id.clone(), d), goals.clone()))
+            })
+            .collect(),
+    }
+}
+
+/// Seed 1 is the baseline. Every other seed must give each goal the same outcome
+/// (`claim.seed-flip`), and a baseline value within `margin_pct` % of a non-zero threshold
+/// warns (`claim.thin-margin`).
+fn check_robustness(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<WorkflowIssue> {
     let mut issues = vec![];
+    for (r, goals) in graded_runs(&runner.target) {
+        let label = r.label();
+        let Ok(base) = runner
+            .run(&r, None, 1)
+            .map(|res| sim_core::grade(res, &goals))
+        else {
+            continue; // the validator reports a run the engine rejects
+        };
+        for (g, res) in goals.iter().zip(&base.goals) {
+            let Some(m) = res.measured else { continue };
+            if thin(&g.metric, m, g.value, file.margin_pct) {
+                issues.push(
+                    WorkflowIssue::new(wcodes::CLAIM_THIN_MARGIN, path)
+                        .id(label.clone())
+                        .field(g.id.clone())
+                        .measured(m)
+                        .detail(format!("threshold {}", g.value)),
+                );
+            }
+        }
+        for &seed in file.seeds.iter().filter(|s| **s != 1) {
+            let Ok(v) = runner
+                .run(&r, None, seed)
+                .map(|res| sim_core::grade(res, &goals))
+            else {
+                continue;
+            };
+            for (b, g) in base.goals.iter().zip(&v.goals) {
+                if b.passed != g.passed {
+                    let mut i = WorkflowIssue::new(wcodes::CLAIM_SEED_FLIP, path)
+                        .id(label.clone())
+                        .field(g.id.clone())
+                        .detail(format!(
+                            "seed={seed} {} (seed 1 {})",
+                            if g.passed { "passes" } else { "fails" },
+                            if b.passed { "passes" } else { "fails" }
+                        ));
+                    if let Some(m) = g.measured {
+                        i = i.measured(m);
+                    }
+                    issues.push(i);
+                }
+            }
+        }
+    }
+    issues
+}
+
+fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<WorkflowIssue> {
+    let mut issues = check_robustness(path, file, runner);
     for claim in &file.claims {
         if let (Claim::Sweep(c), Target::Challenge(_)) = (claim, &runner.target) {
             issues.extend(check_sweep(path, c, &file.seeds, runner));
@@ -751,7 +836,6 @@ fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<Wor
 /// experiment lesson or challenge is blocking. Items that fail validation or are blocked are
 /// skipped (no runs, no issues): `content validate` reports them.
 pub fn check_claims(tree: &ContentTree, set: &ClaimsSet, strict: bool) -> ClaimsReport {
-    let _ = strict;
     let subjects = subjects(tree);
     let analysis = crate::analyze(tree);
     let planned = crate::checks::Ctx::new(analysis.parsed.levels.as_ref()).planned;
@@ -811,6 +895,23 @@ pub fn check_claims(tree: &ContentTree, set: &ClaimsSet, strict: bool) -> Claims
             item
         })
         .collect();
+    for (id, subject) in &subjects {
+        let needs_claims = matches!(subject, Subject::Experiment | Subject::Challenge);
+        let blocked = analysis
+            .report
+            .items
+            .iter()
+            .any(|i| &i.id == id && i.readiness == Some(Readiness::Blocked));
+        if needs_claims && !blocked && !set.files.contains_key(id) {
+            items.push(ClaimsItem {
+                id: id.clone(),
+                issues: vec![
+                    WorkflowIssue::new(wcodes::CLAIM_MISSING, claims_path(id)).blocking(strict)
+                ],
+                runs: vec![],
+            });
+        }
+    }
     if !set.stray.is_empty() {
         items.push(ClaimsItem {
             id: "claims".into(),
@@ -1117,10 +1218,12 @@ mod tests {
              "right": "mode:standard/naive", "metric": "p95", "op": "<"}
         ]});
         let r = check_claims(&good_tree(), &set_of(&[shop]), false);
+        // The fixture's chaos reference costs 92.5 against a budget of 100: a real thin margin.
         let codes: Vec<&str> = item(&r, "c-l0-fx-shop")
             .issues
             .iter()
             .map(|i| i.code.as_str())
+            .filter(|c| *c != wcodes::CLAIM_THIN_MARGIN)
             .collect();
         assert_eq!(
             codes,
@@ -1181,10 +1284,12 @@ mod tests {
             false,
         );
         assert_eq!(r.failed, 0, "{r:#?}");
+        // The choices run first (seed robustness), then the sweep's own runs.
         let labels: Vec<&str> = item(&r, "l0-fx-capacity")
             .runs
             .iter()
             .map(|x| x.label.as_str())
+            .filter(|l| l.contains('+'))
             .collect();
         assert_eq!(
             labels,
@@ -1240,8 +1345,164 @@ mod tests {
             {"id": "sw", "type": "sweep", "control": "cpu", "from": "mode:standard/reference",
              "metric": "p95", "trend": "increasing"}]});
         let r = check_claims(&good_tree(), &set_of(&[shop]), false);
-        let i = &item(&r, "c-l0-fx-shop").issues[0];
+        let i = item(&r, "c-l0-fx-shop")
+            .issues
+            .iter()
+            .find(|i| i.code != wcodes::CLAIM_THIN_MARGIN)
+            .unwrap();
         assert_eq!(i.code, wcodes::CLAIM_PARSE);
         assert_eq!(i.detail.as_deref(), Some("sweeps are for lessons"));
+    }
+
+    fn metric_of(r: &ClaimsReport, id: &str, label: &str, metric: &str) -> f64 {
+        let run = item(r, id).runs.iter().find(|x| x.label == label).unwrap();
+        sim_core::metric_value(&run.metrics, metric).unwrap()
+    }
+
+    #[test]
+    fn every_choice_runs_for_every_seed() {
+        let mut v = good_file();
+        v["seeds"] = json!([1, 2, 3]);
+        let r = check_claims(&good_tree(), &set_of(&[v]), false);
+        let labels: BTreeSet<&str> = item(&r, "l0-fx-capacity")
+            .runs
+            .iter()
+            .map(|x| x.label.as_str())
+            .collect();
+        for c in ["A", "B", "C"] {
+            for s in 1..=3 {
+                assert!(
+                    labels.contains(format!("choice:{c}@seed{s}").as_str()),
+                    "{labels:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_goal_whose_outcome_changes_with_the_seed_is_a_seed_flip() {
+        // Poisson arrivals: requestsTotal differs per seed. Put a goal exactly at choice A's
+        // seed-1 total, on the side that seed 1 passes; some other seed then fails it.
+        let mut v = good_file();
+        v["seeds"] = json!([1, 2, 3, 4, 5]);
+        let r = check_claims(&good_tree(), &set_of(&[v.clone()]), false);
+        let totals: Vec<f64> = (1..=5)
+            .map(|s| {
+                metric_of(
+                    &r,
+                    "l0-fx-capacity",
+                    &format!("choice:A@seed{s}"),
+                    "requestsTotal",
+                )
+            })
+            .collect();
+        assert!(
+            totals.iter().any(|t| *t != totals[0]),
+            "engine is seed-insensitive here: {totals:?}"
+        );
+        let op = if totals.iter().any(|t| *t < totals[0]) {
+            ">="
+        } else {
+            "<="
+        };
+        let mut t = good_tree();
+        crate::test_util::edit_json(&mut t, "l0-fx-capacity", |l| {
+            l["experiment"]["goals"].as_array_mut().unwrap().push(
+                json!({"id": "volume", "metric": "requestsTotal", "op": op, "value": totals[0]}),
+            );
+        });
+        let r = check_claims(&t, &set_of(&[v]), false);
+        let flips: Vec<&WorkflowIssue> = item(&r, "l0-fx-capacity")
+            .issues
+            .iter()
+            .filter(|i| i.code == wcodes::CLAIM_SEED_FLIP)
+            .collect();
+        assert!(!flips.is_empty(), "{r:#?}");
+        assert_eq!(flips[0].id.as_deref(), Some("choice:A"));
+        assert_eq!(flips[0].field.as_deref(), Some("volume"));
+        assert!(flips[0].detail.as_deref().unwrap().starts_with("seed="));
+        assert!(flips[0].blocking);
+    }
+
+    #[test]
+    fn a_goal_measured_close_to_its_threshold_warns() {
+        // Choice A p95 4.6757 against a goal of 5 is 6.5 % away: inside the default 10 %.
+        let mut t = good_tree();
+        crate::test_util::edit_json(&mut t, "l0-fx-capacity", |l| {
+            l["experiment"]["goals"][0]["value"] = json!(5)
+        });
+        let r = check_claims(&t, &set_of(&[good_file()]), false);
+        let i = item(&r, "l0-fx-capacity")
+            .issues
+            .iter()
+            .find(|i| i.code == wcodes::CLAIM_THIN_MARGIN)
+            .unwrap();
+        assert_eq!(i.id.as_deref(), Some("choice:A"));
+        assert_eq!(i.field.as_deref(), Some("fast"));
+        assert!(!i.blocking);
+        assert!((i.measured.unwrap() - 4.6757).abs() < 0.01);
+        assert_eq!(r.failed, 0);
+        // marginPct 5 is tighter than 6.5 %: no warning. Goals at 0 have no relative margin.
+        let mut v = good_file();
+        v["marginPct"] = json!(5);
+        let r = check_claims(&t, &set_of(&[v]), false);
+        assert!(item(&r, "l0-fx-capacity").issues.is_empty(), "{r:#?}");
+    }
+
+    #[test]
+    fn missing_claims_warn_or_block_under_strict() {
+        let r = check_claims(&good_tree(), &ClaimsSet::default(), false);
+        let ids: Vec<&str> = r.items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec!["c-l0-fx-shop", "l0-fx-capacity"]); // never the reading lesson
+        assert!(r
+            .items
+            .iter()
+            .all(|i| i.issues[0].code == wcodes::CLAIM_MISSING && !i.issues[0].blocking));
+        assert_eq!(r.failed, 0);
+        assert_eq!(r.warnings, 2);
+        let strict = check_claims(&good_tree(), &ClaimsSet::default(), true);
+        assert_eq!(strict.failed, 2);
+        // A blocked item is exempt: it cannot be run yet.
+        let mut t = good_tree();
+        crate::test_util::edit_json(&mut t, "l0-fx-capacity", |v| {
+            v["experiment"]["base"]["graph"]["nodes"][1]["kind"] = json!("redis")
+        });
+        let r = check_claims(&t, &ClaimsSet::default(), true);
+        assert_eq!(
+            r.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+            vec!["c-l0-fx-shop"]
+        );
+    }
+
+    #[test]
+    fn same_report_with_one_thread_or_many() {
+        let mut v = good_file();
+        v["seeds"] = json!([1, 2, 3]);
+        let shop = json!({"formatVersion": 1, "item": "c-l0-fx-shop", "seeds": [1, 2], "claims": [
+            {"id": "ref-faster", "type": "compare", "left": "mode:standard/reference",
+             "right": "mode:standard/naive", "metric": "p95", "op": "<"}]});
+        let set = set_of(&[v, shop]);
+        let pool = |n| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(n)
+                .build()
+                .unwrap()
+        };
+        let one = pool(1).install(|| check_claims(&good_tree(), &set, true));
+        let many = pool(4).install(|| check_claims(&good_tree(), &set, true));
+        assert_eq!(
+            serde_json::to_string(&one).unwrap(),
+            serde_json::to_string(&many).unwrap()
+        );
+    }
+
+    #[test]
+    fn margin_rule() {
+        assert!(thin("p95", 46.0, 50.0, 10.0));
+        assert!(!thin("p95", 40.0, 50.0, 10.0));
+        assert!(!thin("requestsRejected", 0.0, 0.0, 10.0)); // no relative margin at 0
+        assert!(!thin("availability", 1.0, 0.98, 10.0)); // 0 vs 0.02 unavailable
+        assert!(thin("availability", 0.979, 0.98, 10.0)); // 0.021 vs 0.02
+        assert!(!thin("p95", 46.0, 50.0, 0.0));
     }
 }
