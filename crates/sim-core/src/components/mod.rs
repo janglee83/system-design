@@ -13,6 +13,7 @@ pub mod postgres;
 mod queue;
 mod serve;
 mod state;
+mod third_party;
 mod web_server;
 mod worker;
 
@@ -202,7 +203,7 @@ pub trait ComponentModel: Sync {
 }
 
 /// Sorted by kind so listings are stable.
-static REGISTRY: [&dyn ComponentModel; 12] = [
+static REGISTRY: [&dyn ComponentModel; 13] = [
     &api_gateway::ApiGateway,
     &cdn::Cdn,
     &client::Client,
@@ -213,6 +214,7 @@ static REGISTRY: [&dyn ComponentModel; 12] = [
     &postgres::Postgres,
     &queue::Queue,
     &cache::REDIS,
+    &third_party::ThirdParty,
     &web_server::WebServer,
     &worker::Worker,
 ];
@@ -342,6 +344,7 @@ mod tests {
                 "postgres",
                 "queue",
                 "redis",
+                "third-party",
                 "web-server",
                 "worker"
             ]

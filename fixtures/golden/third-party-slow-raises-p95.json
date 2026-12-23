@@ -1,0 +1,71 @@
+{
+  "id": "third-party-slow-raises-p95",
+  "description": "Every request calls a payment provider; it becomes 10x slower at 3 s, so calls pass the 1 s client timeout and p95 jumps.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "pay",
+          "kind": "third-party"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pay",
+          "from": "web",
+          "to": "pay",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 1500,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "third-party-slow",
+        "target": "pay",
+        "atMs": 3000
+      }
+    ],
+    "seed": 10
+  },
+  "expect": {
+    "p95": {
+      ">=": 1000
+    },
+    "availability": {
+      "<=": 0.5
+    }
+  },
+  "expectEvents": [
+    "third-party.slow"
+  ]
+}

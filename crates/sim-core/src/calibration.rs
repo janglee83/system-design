@@ -65,6 +65,10 @@ pub struct Calibration {
     pub gw_service_ms: f64,
     pub gw_queue_seconds: f64,
     pub gw_cost_per_replica: f64,
+    pub tp_service_ms: f64,
+    pub tp_rps_limit: f64,
+    pub tp_cost_per_month: f64,
+    pub third_party_slow_factor: f64,
 }
 
 impl Default for Calibration {
@@ -173,6 +177,14 @@ impl Default for Calibration {
             gw_queue_seconds: 0.05,
             // Monthly price of one gateway node.
             gw_cost_per_replica: 35.0,
+            // Latency of one call to an external API (payments, email, SMS) over the public internet.
+            tp_service_ms: 120.0,
+            // Calls per second the provider allows your account; beyond it calls are refused (HTTP 429).
+            tp_rps_limit: 2_000.0,
+            // Monthly fee of the provider plan at lesson traffic (flat).
+            tp_cost_per_month: 50.0,
+            // How many times slower an external API answers during a third-party-slow fault.
+            third_party_slow_factor: 10.0,
         }
     }
 }
@@ -239,6 +251,10 @@ impl Calibration {
                 gw_service_ms,
                 gw_queue_seconds,
                 gw_cost_per_replica,
+                tp_service_ms,
+                tp_rps_limit,
+                tp_cost_per_month,
+                third_party_slow_factor,
             );
         }
         c
@@ -272,6 +288,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("cdnRpsPerNode", o.cdn_rps_per_node),
         ("objRpsPerNode", o.obj_rps_per_node),
         ("gwRpsPerReplica", o.gw_rps_per_replica),
+        ("tpRpsLimit", o.tp_rps_limit),
+        ("thirdPartySlowFactor", o.third_party_slow_factor),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -307,6 +325,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("gwServiceMs", o.gw_service_ms),
         ("gwQueueSeconds", o.gw_queue_seconds),
         ("gwCostPerReplica", o.gw_cost_per_replica),
+        ("tpServiceMs", o.tp_service_ms),
+        ("tpCostPerMonth", o.tp_cost_per_month),
     ];
     let unit_open = [
         (

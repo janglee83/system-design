@@ -256,6 +256,10 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_service_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_queue_seconds: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_cost_per_replica: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub tp_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub tp_rps_limit: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub tp_cost_per_month: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub third_party_slow_factor: Option<f64>,
 }
 }
 

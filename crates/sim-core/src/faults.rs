@@ -117,10 +117,25 @@ impl Engine<'_> {
     fn hit(&mut self, i: usize, kind: FaultKind) {
         let now = self.now_ms;
         let failover_ms = self.cal.pg_failover_ms;
+        let slow_factor = self.cal.third_party_slow_factor;
         let n = &mut self.nodes[i];
-        // A managed bucket fails as a whole (regional outage); every other kind loses one
+        if kind == FaultKind::ThirdPartySlow {
+            // The provider keeps answering, only slower (R10).
+            n.cap.service_ms *= slow_factor;
+            self.events.push(event(
+                now,
+                Some(&n.id),
+                "third-party.slow",
+                &[("factor", slow_factor)],
+            ));
+            return;
+        }
+        // A managed bucket or an external API fails as a whole; every other kind loses one
         // instance.
-        if kind == FaultKind::ObjectStorageDown {
+        if matches!(
+            kind,
+            FaultKind::ObjectStorageDown | FaultKind::ThirdPartyDown
+        ) {
             n.instances_up = 0;
         } else {
             n.instances_up -= 1;
@@ -132,6 +147,7 @@ impl Engine<'_> {
             FaultKind::CacheDown => "cache.down",
             FaultKind::KvNodeDown => "kv.node-down",
             FaultKind::ObjectStorageDown => "object-storage.down",
+            FaultKind::ThirdPartyDown => "third-party.down",
             FaultKind::BrokerDown => {
                 if n.instances_up == 0 && n.queue > 0.0 {
                     // The last broker took its backlog with it.
@@ -286,7 +302,7 @@ mod tests {
     #[test]
     fn unsupported_kinds_are_reported_not_applied() {
         let mut i = input(web_tier(2, 2), 1_000.0);
-        i.faults = vec![fault(FaultKind::ThirdPartyDown, None, 1_000)];
+        i.faults = vec![fault(FaultKind::DbStalled, None, 1_000)];
         let r = simulate(&i).unwrap();
         assert!(codes(&r).contains(&"fault.unsupported"));
         assert!(r.metrics.availability > 0.999);

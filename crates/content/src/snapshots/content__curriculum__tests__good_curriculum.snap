@@ -19,6 +19,7 @@ expression: a
         "postgres",
         "queue",
         "redis",
+        "third-party",
         "web-server",
         "worker"
       ],
@@ -30,7 +31,9 @@ expression: a
         "db-primary-down",
         "broker-down",
         "object-storage-down",
-        "kv-node-down"
+        "kv-node-down",
+        "third-party-down",
+        "third-party-slow"
       ],
       "metrics": [
         "availability",

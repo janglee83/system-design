@@ -14,6 +14,8 @@ pub const SUPPORTED_FAULTS: &[FaultKind] = &[
     FaultKind::KvNodeDown,
     FaultKind::BrokerDown,
     FaultKind::ObjectStorageDown,
+    FaultKind::ThirdPartyDown,
+    FaultKind::ThirdPartySlow,
 ];
 
 /// Metric keys (as in `grade::metric_value`) every run reports. The optional metrics
@@ -56,7 +58,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 48] = [
+pub const CALIBRATION_FIELDS: [&str; 52] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -97,6 +99,10 @@ pub const CALIBRATION_FIELDS: [&str; 48] = [
     "queueCostPerInstance",
     "queueRpsPerInstance",
     "queueServiceMs",
+    "thirdPartySlowFactor",
+    "tpCostPerMonth",
+    "tpRpsLimit",
+    "tpServiceMs",
     "webCostPerExtraVcpu",
     "webCostPerVcpu",
     "webQueuePerGb",
