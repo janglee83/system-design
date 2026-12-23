@@ -52,12 +52,15 @@ expression: a
         "p99",
         "peakBusy",
         "peakDbConnections",
+        "peakInstances",
         "peakQueueDepth",
         "requestsOk",
         "requestsRejected",
+        "requestsThrottled",
         "requestsTimedOut",
         "requestsTotal",
         "requestsUnreachable",
+        "retriesSent",
         "spofCount",
         "throughputRps"
       ]

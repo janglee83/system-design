@@ -258,6 +258,11 @@ pub fn autoscale_fields() -> Vec<ConfigField> {
     ]
 }
 
+/// Per-client requests per minute an entry lets through; 0 is off (R15).
+pub fn rate_limit_field() -> ConfigField {
+    ConfigField::number("rateLimitRpm", 0.0, 0.0, 1_000_000.0)
+}
+
 /// Config key a gateway child sets for its share of the gateway's calls (R24).
 pub const ROUTE_SHARE: &str = "routeShare";
 

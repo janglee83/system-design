@@ -65,6 +65,10 @@ pub struct NodeState {
     pub(crate) retry: Option<crate::dynamics::retries::RetryState>,
     /// Services and gateways with `circuitBreaker` on (R14).
     pub(crate) breaker: Option<crate::dynamics::breaker::Breaker>,
+    /// Entries: per-client limit in requests per minute (0 = off) and this tick's throttled
+    /// share of arrivals (R15).
+    pub(crate) rate_limit_rpm: f64,
+    pub(crate) throttle: f64,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

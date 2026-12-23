@@ -369,7 +369,7 @@ pub enum RequestClass { Read, Write, Static }
 exported! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum TraceAction { Send, Serve, Reject, Down, Open }
+pub enum TraceAction { Send, Serve, Reject, Down, Open, Throttle }
 }
 
 exported! {

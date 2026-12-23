@@ -92,6 +92,8 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
             .and_then(ConfigValue::as_bool)
             == Some(true))
         .then(Breaker::default),
+        rate_limit_rpm: components::num_or_zero(n, "rateLimitRpm", 0.0),
+        throttle: 0.0,
     }
 }
 
@@ -164,6 +166,9 @@ pub(crate) struct Engine<'a> {
     peak_queue_depth: f64,
     pub(crate) peak_instances: f64,
     tick_no: u32,
+    /// New requests per second sent by all clients this tick (for per-client limits).
+    client_rps: f64,
+    throttled: f64,
     static_at_edge: f64,
     static_hits: f64,
     cache_lookups: f64,
@@ -304,6 +309,8 @@ impl<'a> Engine<'a> {
             peak_queue_depth: 0.0,
             peak_instances: 0.0,
             tick_no: 0,
+            client_rps: 0.0,
+            throttled: 0.0,
             static_at_edge: 0.0,
             static_hits: 0.0,
             cache_lookups: 0.0,
@@ -368,6 +375,7 @@ impl<'a> Engine<'a> {
             }
         };
         let write_ratio = self.write_ratio();
+        self.client_rps = generated * 1000.0 / TICK_MS;
 
         for n in &mut self.nodes {
             n.inflow = [0.0; CLASSES];
@@ -576,11 +584,33 @@ impl<'a> Engine<'a> {
             n.queue = 0.0;
             return;
         }
+        // Per-client rate limit at an entry (R15): clients are uniform, so the excess share of
+        // each client's rate is turned away before serving.
+        n.throttle = 0.0;
+        if n.rate_limit_rpm > 0.0 && self.client_rps > 0.0 {
+            let clients = f64::from(self.input.workload.clients.max(1));
+            let per_client = self.client_rps / clients;
+            let theta = (1.0 - n.rate_limit_rpm / 60.0 / per_client).max(0.0);
+            if theta > 0.0 {
+                let arriving: f64 = n.inflow.iter().sum();
+                self.throttled += arriving * theta;
+                for x in &mut n.inflow {
+                    *x *= 1.0 - theta;
+                }
+                n.throttle = theta;
+            }
+        }
         let mut ctx = StepCtx {
             now_ms: self.now_ms,
             events: &mut self.events,
         };
         self.models[i].step(n, &mut ctx);
+        if n.throttle > 0.0 {
+            let theta = n.throttle;
+            for f in &mut n.fail_reject {
+                *f = theta + (1.0 - theta) * *f;
+            }
+        }
     }
 
     /// Queues hand their backlog to their consumers, at most each consumer's free capacity
@@ -948,6 +978,11 @@ impl<'a> Engine<'a> {
             }),
             peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
             retries_sent,
+            requests_throttled: self
+                .nodes
+                .iter()
+                .any(|n| n.rate_limit_rpm > 0.0)
+                .then_some(self.throttled),
             peak_instances: self
                 .nodes
                 .iter()

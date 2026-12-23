@@ -133,6 +133,8 @@ impl Engine<'_> {
             if roll_down < down || roll_reject < reject {
                 let action = if roll_down < down {
                     TraceAction::Down
+                } else if roll_reject < n.throttle {
+                    TraceAction::Throttle
                 } else {
                     TraceAction::Reject
                 };

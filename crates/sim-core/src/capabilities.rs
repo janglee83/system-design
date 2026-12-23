@@ -49,14 +49,17 @@ pub const CONDITIONAL_METRICS: &[&str] = &[
     "cacheHitRatio",
     "cdnHitRatio",
     "lostMessages",
+    "peakInstances",
     "peakQueueDepth",
+    "requestsThrottled",
+    "retriesSent",
 ];
 
 /// `workload.params` keys the engine reads.
 pub const WORKLOAD_PARAMS: &[&str] = &["staticObjects", "staticShare"];
 
 /// Dynamic features (spec 6.3) this build simulates, beside database failover.
-pub const DYNAMIC: &[&str] = &["autoscaling", "circuit-breaker", "retries"];
+pub const DYNAMIC: &[&str] = &["autoscaling", "circuit-breaker", "rate-limiting", "retries"];
 
 /// Behaviors (spec 6.4) this build simulates.
 pub const BEHAVIORS: &[&str] = &[];
@@ -250,6 +253,32 @@ mod tests {
         for key in CONDITIONAL_METRICS {
             assert!(keys.get(*key).is_some(), "{key} is not a Metrics field");
             assert!(caps.metrics.iter().any(|m| m == key), "{key}");
+        }
+    }
+
+    #[test]
+    fn every_metric_is_measured_conditional_or_explicitly_not_yet() {
+        // Metrics a later task or plan measures; shrink this list as they land.
+        const NOT_YET: &[&str] = &[
+            "duplicateIds",
+            "outOfOrderIds",
+            "lostUpdates",
+            "writeConflicts",
+            "duplicateWrites",
+            "staleReads",
+            "statusFlaps",
+            "staleOnline",
+            "inboxWritesPerSec",
+            "lostSessions",
+        ];
+        let keys = serde_json::to_value(Metrics::default()).unwrap();
+        for key in keys.as_object().unwrap().keys() {
+            let k = key.as_str();
+            let listed = MEASURED_METRICS.contains(&k) || CONDITIONAL_METRICS.contains(&k);
+            assert!(
+                listed != NOT_YET.contains(&k),
+                "{k}: list it in exactly one place"
+            );
         }
     }
 

@@ -19,7 +19,10 @@ impl ComponentModel for ApiGateway {
             Role::Balancer,
             &[EdgeKind::Http],
             true,
-            vec![ConfigField::toggle("circuitBreaker", false)],
+            vec![
+                ConfigField::toggle("circuitBreaker", false),
+                super::rate_limit_field(),
+            ],
             &[FaultKind::LbNodeDown],
         )
     }

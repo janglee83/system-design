@@ -15,11 +15,14 @@ impl ComponentModel for LoadBalancer {
             Role::Balancer,
             &[EdgeKind::Http],
             true,
-            vec![ConfigField::choice(
-                "algorithm",
-                "round-robin",
-                &["round-robin", "least-conn", "two-choices"],
-            )],
+            vec![
+                ConfigField::choice(
+                    "algorithm",
+                    "round-robin",
+                    &["round-robin", "least-conn", "two-choices"],
+                ),
+                super::rate_limit_field(),
+            ],
             &[FaultKind::LbNodeDown],
         )
     }

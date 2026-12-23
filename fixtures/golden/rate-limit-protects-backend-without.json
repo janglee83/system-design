@@ -1,0 +1,57 @@
+{
+  "id": "rate-limit-protects-backend-without",
+  "description": "1,000 clients surge to 36 requests/s each for 4 s against two web servers (18,000 rps): the servers overload, queue past the timeout and reject.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 12000,
+      "clients": 1000,
+      "arrivals": "uniform",
+      "surge": {
+        "factor": 3,
+        "atMs": 3000,
+        "durationMs": 4000
+      }
+    },
+    "seed": 16
+  },
+  "expect": {
+    "p95": {
+      ">=": 500
+    },
+    "peakBusy": {
+      ">=": 0.99
+    }
+  }
+}
