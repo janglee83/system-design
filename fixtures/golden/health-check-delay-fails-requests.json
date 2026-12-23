@@ -1,0 +1,66 @@
+{
+  "id": "health-check-delay-fails-requests",
+  "description": "The balancer checks every 2 s and needs 2 failed checks: for about 4 s it keeps sending a third of the traffic to the dead server, and those requests fail.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2,
+          "config": {
+            "healthCheckIntervalMs": 2000,
+            "unhealthyThreshold": 2
+          }
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 3
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 3000,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "instance-down",
+        "target": "web",
+        "atMs": 3000
+      }
+    ],
+    "seed": 19
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.95
+    },
+    "requestsUnreachable": {
+      ">=": 2000
+    }
+  },
+  "expectEvents": [
+    "instance.down",
+    "health.detected"
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "id": "deep-check-fail-closed",
+  "description": "Deep health checks include the database. When its only instance fails at 3 s every web server looks unhealthy, the balancer has nowhere to send traffic, and even reads the cache could answer fail.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2,
+          "config": {
+            "healthCheck": "deep",
+            "failOpen": false
+          }
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "cache",
+          "kind": "redis",
+          "config": {
+            "memoryGb": 64
+          }
+        },
+        {
+          "id": "pg",
+          "kind": "postgres"
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-cache",
+          "from": "web",
+          "to": "cache",
+          "kind": "cache"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "profile": "read-heavy",
+      "baseRps": 3000,
+      "writeRatio": 0.1,
+      "arrivals": "uniform"
+    },
+    "faults": [
+      {
+        "kind": "db-primary-down",
+        "target": "pg",
+        "atMs": 3000
+      }
+    ],
+    "seed": 19
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.5
+    }
+  },
+  "expectEvents": [
+    "db.no-replica"
+  ]
+}

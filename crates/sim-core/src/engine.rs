@@ -111,6 +111,11 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         } else {
             0.0
         },
+        detect_ms: 0.0,
+        undetected: Vec::new(),
+        deep_healthy: true,
+        deep_check: n.config.get("healthCheck").and_then(ConfigValue::as_str) == Some("deep"),
+        fail_open: n.config.get("failOpen").and_then(ConfigValue::as_bool) == Some(true),
     }
 }
 
@@ -292,6 +297,19 @@ impl<'a> Engine<'a> {
             nodes[from].children.push((to, e.kind));
         }
 
+        // A target's detection delay is the slowest of its balancers' health checks (R20).
+        for (from, node) in sorted.iter().enumerate() {
+            if nodes[from].role != Role::Balancer {
+                continue;
+            }
+            let interval = components::num_or_zero(node, "healthCheckIntervalMs", 0.0);
+            let threshold = components::num(node, "unhealthyThreshold", 2.0);
+            let delay = interval * threshold;
+            let kids: Vec<usize> = nodes[from].children.iter().map(|&(c, _)| c).collect();
+            for c in kids {
+                nodes[c].detect_ms = nodes[c].detect_ms.max(delay);
+            }
+        }
         // db-sequence ids need a database with auto-increment (postgres) behind every db edge.
         let mut events = Vec::new();
         for i in 0..nodes.len() {
@@ -517,12 +535,32 @@ impl<'a> Engine<'a> {
                 }]
             }
             Routing::Split => {
-                let up: Vec<(usize, EdgeKind)> = n
+                // Targets the balancer believes alive: up, or lost but not noticed yet (R20).
+                let alive: Vec<(usize, EdgeKind)> = n
                     .children
                     .iter()
                     .copied()
-                    .filter(|&(c, _)| self.nodes[c].instances_up > 0)
+                    .filter(|&(c, _)| {
+                        let ch = &self.nodes[c];
+                        ch.instances_up > 0 || !ch.undetected.is_empty()
+                    })
                     .collect();
+                // Deep checks drop targets whose dependencies fail; with none left, fail open
+                // sends to all of them anyway and fail closed sends nowhere.
+                let up = if n.deep_check {
+                    let healthy: Vec<(usize, EdgeKind)> = alive
+                        .iter()
+                        .copied()
+                        .filter(|&(c, _)| self.nodes[c].deep_healthy)
+                        .collect();
+                    if healthy.is_empty() && n.fail_open {
+                        alive
+                    } else {
+                        healthy
+                    }
+                } else {
+                    alive
+                };
                 if up.is_empty() {
                     return Vec::new();
                 }
@@ -637,6 +675,19 @@ impl<'a> Engine<'a> {
         n.fail_reject = [0.0; CLASSES];
         n.fail_down = [0.0; CLASSES];
         n.throttle = 0.0;
+        if !n.undetected.is_empty() {
+            let now = self.now_ms;
+            let before = n.undetected.len();
+            n.undetected.retain(|&t| t > now);
+            if n.undetected.len() < before {
+                self.events.push(SimEvent {
+                    at_ms: now as u32,
+                    node: Some(n.id.clone()),
+                    code: "health.detected".into(),
+                    params: BTreeMap::new(),
+                });
+            }
+        }
 
         if n.role == Role::Client {
             n.served = n.inflow;
@@ -663,6 +714,18 @@ impl<'a> Engine<'a> {
                 n.throttle = theta;
             }
         }
+        // Requests sent to lost instances nobody noticed yet fail (R20).
+        let dead_share = if n.undetected.is_empty() {
+            0.0
+        } else {
+            let dead = n.undetected.len() as f64;
+            dead / (f64::from(n.instances_up) + dead)
+        };
+        if dead_share > 0.0 {
+            for x in &mut n.inflow {
+                *x *= 1.0 - dead_share;
+            }
+        }
         // Presence heartbeats (R17) take capacity here but go no further.
         let heartbeats = n.presence.map_or(0.0, |p| {
             f64::from(self.input.workload.clients) * TICK_MS / p.heartbeat_ms
@@ -683,6 +746,11 @@ impl<'a> Engine<'a> {
             };
             n.inflow[R] -= heartbeats;
             n.served[R] = (n.served[R] - hb_served).max(0.0);
+        }
+        if dead_share > 0.0 {
+            for f in &mut n.fail_down {
+                *f = dead_share + (1.0 - dead_share) * *f;
+            }
         }
         if n.id_fails {
             // No id can be issued, so every write fails here (R17).
@@ -847,6 +915,13 @@ impl<'a> Engine<'a> {
                 }
                 b.record(failed, total);
             }
+        }
+        if !stages.is_empty() && served.iter().any(|&x| x > 0.0) {
+            // A deep health check passes while every class this node sends downstream mostly
+            // succeeds there (R20).
+            self.nodes[i].deep_healthy = (0..CLASSES)
+                .filter(|&k| served[k] > 0.0 && stages.iter().any(|st| st.frac[k] > 0.0))
+                .all(|k| down[k].0 >= 0.5);
         }
         let n = &mut self.nodes[i];
         for (k, &(cok, cokd, clat)) in down.iter().enumerate() {

@@ -76,6 +76,14 @@ pub struct NodeState {
     pub(crate) fanout: crate::behaviors::Fanout,
     /// Clients: extra latency per request for opening a connection (keepAlive off, R24).
     pub(crate) setup_ms: f64,
+    /// Health checks (R20). Targets: time a balancer needs to notice a lost instance, the
+    /// times lost instances will be noticed, and whether the last deep check passed.
+    /// Balancers: deep checks on, fail open on.
+    pub(crate) detect_ms: f64,
+    pub(crate) undetected: Vec<f64>,
+    pub(crate) deep_healthy: bool,
+    pub(crate) deep_check: bool,
+    pub(crate) fail_open: bool,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

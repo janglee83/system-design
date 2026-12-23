@@ -22,6 +22,11 @@ impl ComponentModel for LoadBalancer {
                     &["round-robin", "least-conn", "two-choices"],
                 ),
                 super::rate_limit_field(),
+                // Health checks (gaps health-check-detection-delay, fail-open; R20).
+                ConfigField::number("healthCheckIntervalMs", 0.0, 0.0, 60_000.0),
+                ConfigField::integer("unhealthyThreshold", 2.0, 1.0, 10.0),
+                ConfigField::choice("healthCheck", "shallow", &["shallow", "deep"]),
+                ConfigField::toggle("failOpen", false),
             ],
             &[FaultKind::LbNodeDown],
         )

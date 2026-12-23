@@ -184,6 +184,10 @@ impl Engine<'_> {
             n.instances_up -= 1;
         }
         let remaining = f64::from(n.instances_up);
+        if kind == FaultKind::InstanceDown && n.detect_ms > 0.0 {
+            // Balancers keep sending to the lost instance until their checks notice (R20).
+            n.undetected.push(now + n.detect_ms);
+        }
         let code = match kind {
             FaultKind::InstanceDown => "instance.down",
             FaultKind::LbNodeDown => "lb.node-down",
