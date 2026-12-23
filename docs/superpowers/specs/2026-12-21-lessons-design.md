@@ -1,7 +1,7 @@
 # Sub-project 4: Lessons and concept map — Design
 
 Date: 2026-12-21
-Status: Draft, waiting for owner approval
+Status: Approved (2026-12-23, owner accepted D1–D12), amended by the cross-contracts spec
 
 ## 1. Goal
 
@@ -429,162 +429,12 @@ lessons on without code changes (INT-4-3 proves it).
 
 ## 11. Contracts with other sub-projects
 
-### 11.1 `ProgressStore` (implemented by sub-project 6)
-
-File: `apps/web/src/learn/progress/contract.ts`. Sub-project 4 owns it. A change after
-`release/v1` needs a note in both specs.
-
-```ts
-import type { ConfigValue } from "@sd/content";
-
-export const PROGRESS_FORMAT_VERSION = 1 as const;
-
-export type LessonState = "not-started" | "in-progress" | "done";
-export type LevelId = "L0" | "L1" | "L2" | "L3" | "L4" | "L5" | "L6";
-
-export interface ExperimentRecord {
-  /** The learner's structured prediction before the first run (§6.3). */
-  prediction: { meetsGoals: boolean; at: number } | null;
-  /** Whether the Observe run matched the prediction; null before Observe. */
-  predictionCorrect: boolean | null;
-  observedAt: number | null;
-  runs: number;
-  /** Authored choice ids the learner's settings matched, first-hit order. */
-  matchedChoices: string[];
-  /** Misconception ids surfaced by wrong choices. */
-  misconceptions: string[];
-  passedAt: number | null;
-  /** Control values of the first passing run. */
-  passingValues: Record<string, ConfigValue> | null;
-  /** Last control values (last-writer-wins). */
-  values: Record<string, ConfigValue>;
-}
-
-export interface CheckRecord {
-  attempts: number;
-  bestCorrect: number;
-  total: number;
-  passMark: number;
-  passedAt: number | null;
-  /** Misconception ids hit by wrong answers. */
-  misconceptions: string[];
-  /** Last submitted answers (last-writer-wins): question id -> option id or number. */
-  lastAnswers: Record<string, string | number>;
-}
-
-export interface LessonRecord {
-  lessonId: string;
-  state: LessonState;
-  /** 0-based index of the last step viewed (last-writer-wins). */
-  stepIndex: number;
-  stepsSeen: number[];
-  experiment: ExperimentRecord | null;
-  check: CheckRecord | null;
-  /** A blocked experiment lesson finished by reading (§8.3). */
-  completedWithoutLab: boolean;
-  startedAt: number;
-  doneAt: number | null;
-  updatedAt: number;
-}
-
-/** Written by sub-project 5 (challenge play) through `apply`. */
-export interface ChallengeRecord {
-  challengeId: string;
-  /** Mode ids passed at least once. */
-  passedModes: string[];
-  /** Best score 0–100 over all modes, or null when never scored. */
-  bestScore: number | null;
-  updatedAt: number;
-}
-
-export interface LevelReviewRecord {
-  levelId: LevelId;
-  /** Best score 0..1. */
-  bestScore: number;
-  attempts: number;
-  updatedAt: number;
-}
-
-export interface ProgressSnapshot {
-  formatVersion: typeof PROGRESS_FORMAT_VERSION;
-  lessons: Record<string, LessonRecord>;
-  challenges: Record<string, ChallengeRecord>;
-  levelReviews: Partial<Record<LevelId, LevelReviewRecord>>;
-  lastLessonId: string | null;
-}
-
-export type ProgressChange =
-  | { type: "lesson"; record: LessonRecord }
-  | { type: "challenge"; record: ChallengeRecord }
-  | { type: "levelReview"; record: LevelReviewRecord }
-  | { type: "lastLesson"; lessonId: string; at: number };
-
-export interface ProgressStore {
-  /** "local" for this browser; "account" for sub-project 6's server-backed store. */
-  readonly backend: "local" | "memory" | "account";
-  /** Whether writes survive a reload (false for memory, or when IndexedDB is blocked). */
-  readonly persistent: boolean;
-  /** The whole snapshot; never rejects (damaged or missing data gives an empty snapshot). */
-  load(): Promise<ProgressSnapshot>;
-  /**
-   * Merges the change into what is stored (mergeLesson/mergeChallenge/mergeLevelReview, §9) and
-   * resolves with the new snapshot. Idempotent: applying the same change twice changes nothing.
-   */
-  apply(change: ProgressChange): Promise<ProgressSnapshot>;
-  /** Merges a whole snapshot (import, or local -> account on sign-in). */
-  merge(snapshot: ProgressSnapshot): Promise<ProgressSnapshot>;
-  /** Called after every change, from this tab or another. Returns an unsubscribe function. */
-  subscribe(listener: (snapshot: ProgressSnapshot) => void): () => void;
-  /** Removes everything this store holds. */
-  reset(): Promise<void>;
-}
-
-/** Pure helpers exported with the contract (apps/web/src/learn/progress/merge.ts). */
-export declare function emptySnapshot(): ProgressSnapshot;
-export declare function parseSnapshot(raw: unknown): ProgressSnapshot | null;
-export declare function mergeSnapshot(a: ProgressSnapshot, b: ProgressSnapshot): ProgressSnapshot;
-export declare function mergeLesson(a: LessonRecord | null, b: LessonRecord): LessonRecord;
-export declare function mergeChallenge(a: ChallengeRecord | null, b: ChallengeRecord): ChallengeRecord;
-export declare function mergeLevelReview(a: LevelReviewRecord | null, b: LevelReviewRecord): LevelReviewRecord;
-
-/** React wiring (apps/web/src/learn/progress/ProgressProvider.tsx). */
-// <ProgressProvider store={store}> — default: a LocalProgressStore created on first use.
-// useProgress(): { snapshot: ProgressSnapshot; ready: boolean; persistent: boolean; apply; merge; reset }
-```
-
-Obligations of an implementer (sub-project 6): a contract test suite,
-`progress/contract-suite.ts` (`runProgressStoreContract(makeStore)`), ships with sub-project 4.
-Any `ProgressStore` must pass it. It checks that `load` never rejects, that `apply` is idempotent
-and monotonic, that `subscribe` fires after `apply` and `merge`, that `reset` empties the store,
-and the merge laws.
-
-### 11.2 Challenge results (sub-project 5)
-
-Sub-project 5 records a challenge result with
-`store.apply({ type: "challenge", record: { challengeId, passedModes: [mode], bestScore, updatedAt } })`.
-Sub-project 4 reads `snapshot.challenges` for gating, the milestone states and "proved by". On
-this branch a fake writes these records in tests and e2e (an e2e-only hook behind
-`NEXT_PUBLIC_E2E=1`, like the engine hook). Wiring: INT-4-1.
-
-### 11.3 Engine kinds (1b)
-
-There is no new API. Readiness reads `listComponents()` kinds, `capabilities().faults` and
-`capabilities().metrics`. Names come from `component.<kind>` and `fault.<kind>`, which the
-sub-project 3 completeness test already forces for every kind the engine lists. Proof: INT-4-3.
-
-### 11.4 AI tutor (sub-project 6)
-
-Sub-project 4 exposes, but does not call, a pure `lessonContext(lesson, locale, record)`: the
-lesson title, outcome, current step text, misconceptions surfaced and the last bench values and
-verdict, as plain text under 4 KB. It reserves a slot in the lesson aside
-(`<LessonAsideSlot name="tutor" />`, empty by default). Wiring: INT-4-4.
-
-### 11.5 Content workflow (sub-project 7)
-
-Content shape: lessons are unchanged. Concepts follow §7.3: `content/concepts/concepts.json` and
-the optional `content/concepts/<id>/{vi,en}.md`. Sub-project 4 validates both in TypeScript
-tests. Moving that validation into `sim-cli content validate` and having the workflow produce
-concept entries is INT-4-5.
+Superseded by `docs/superpowers/specs/2026-12-23-cross-contracts.md` (types in
+`apps/web/src/contracts/**`). Sub-project 4 implements: the progress store, reducer, selectors and
+sync port (§3); the one prose parser, renderer and `proseText` projection (§4); `lessonLabStart`
+(§6); `ReadinessCheck` (§9); and the `LessonAsideSlot` registry (§7). The client-side
+`lessonContext` is dropped (§7). Integration work is in `docs/superpowers/plans/2026-12-23-integration.md`
+(INT-C-*).
 
 ## 12. Quality bar
 
