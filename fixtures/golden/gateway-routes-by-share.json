@@ -1,0 +1,70 @@
+{
+  "id": "gateway-routes-by-share",
+  "description": "A gateway sends 80% of calls to the orders service and 20% to the catalog service, one server each: orders saturates and rejects while catalog idles.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "api",
+          "kind": "api-gateway",
+          "replicas": 2
+        },
+        {
+          "id": "orders",
+          "kind": "web-server",
+          "config": {
+            "routeShare": 0.8
+          }
+        },
+        {
+          "id": "catalog",
+          "kind": "web-server",
+          "config": {
+            "routeShare": 0.2
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-api",
+          "from": "users",
+          "to": "api",
+          "kind": "http"
+        },
+        {
+          "id": "api-orders",
+          "from": "api",
+          "to": "orders",
+          "kind": "http"
+        },
+        {
+          "id": "api-catalog",
+          "from": "api",
+          "to": "catalog",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 14000,
+      "writeRatio": 0.2,
+      "arrivals": "uniform"
+    },
+    "seed": 9
+  },
+  "expect": {
+    "requestsRejected": {
+      ">=": 5000
+    },
+    "availability": {
+      "<=": 0.95
+    }
+  },
+  "expectEvents": [
+    "node.overloaded"
+  ]
+}

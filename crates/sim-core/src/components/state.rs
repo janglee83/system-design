@@ -11,6 +11,9 @@ pub const S: usize = 2;
 
 pub struct NodeState {
     pub(crate) id: String,
+    pub(crate) kind: &'static str,
+    /// Share of a gateway's calls this node's routes receive (`routeShare`, R24).
+    pub(crate) route_share: f64,
     pub(crate) role: Role,
     pub(crate) routing: Routing,
     pub(crate) is_entry: bool,

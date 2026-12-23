@@ -2,6 +2,7 @@
 //! one line in REGISTRY. Components read world parameters from `Calibration`, never from
 //! constants, so every number is overridable per run.
 
+pub mod api_gateway;
 pub mod cache;
 pub mod cdn;
 mod client;
@@ -201,7 +202,8 @@ pub trait ComponentModel: Sync {
 }
 
 /// Sorted by kind so listings are stable.
-static REGISTRY: [&dyn ComponentModel; 11] = [
+static REGISTRY: [&dyn ComponentModel; 12] = [
+    &api_gateway::ApiGateway,
     &cdn::Cdn,
     &client::Client,
     &kv_store::KvStore,
@@ -240,6 +242,9 @@ pub fn num_or_zero(node: &Node, key: &str, default: f64) -> f64 {
 }
 
 /// Config keys any node may set to override its own capacity and price.
+/// Config key a gateway child sets for its share of the gateway's calls (R24).
+pub const ROUTE_SHARE: &str = "routeShare";
+
 pub const NODE_OVERRIDE_KEYS: [&str; 3] = ["rpsPerInstance", "serviceMs", "costPerMonth"];
 
 /// Capacity after per-node overrides `rpsPerInstance` (> 0) and `serviceMs` (>= 0).
@@ -327,6 +332,7 @@ mod tests {
         assert_eq!(
             kinds,
             vec![
+                "api-gateway",
                 "cdn",
                 "client",
                 "kv-store",

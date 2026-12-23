@@ -20,7 +20,10 @@ impl ComponentModel for Worker {
             Role::Service,
             &[EdgeKind::Msg, EdgeKind::Http],
             false,
-            vec![ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0)],
+            vec![
+                ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0),
+                ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
+            ],
             &[FaultKind::InstanceDown],
         )
     }

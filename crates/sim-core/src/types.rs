@@ -252,6 +252,10 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub obj_service_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub obj_queue_seconds: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub obj_cost_per_month: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_rps_per_replica: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_service_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_queue_seconds: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub gw_cost_per_replica: Option<f64>,
 }
 }
 

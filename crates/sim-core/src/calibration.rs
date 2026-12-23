@@ -61,6 +61,10 @@ pub struct Calibration {
     pub obj_service_ms: f64,
     pub obj_queue_seconds: f64,
     pub obj_cost_per_month: f64,
+    pub gw_rps_per_replica: f64,
+    pub gw_service_ms: f64,
+    pub gw_queue_seconds: f64,
+    pub gw_cost_per_replica: f64,
 }
 
 impl Default for Calibration {
@@ -160,6 +164,15 @@ impl Default for Calibration {
             obj_queue_seconds: 0.05,
             // Monthly price of one object-storage bucket at lesson scale (storage and requests, flat).
             obj_cost_per_month: 25.0,
+            // Requests per second one API gateway node handles (auth check, routing, small transforms):
+            // about half a plain balancer, since it does more per request.
+            gw_rps_per_replica: 30_000.0,
+            // Time a gateway adds to each request on an idle node.
+            gw_service_ms: 3.0,
+            // Seconds of traffic a gateway node can hold waiting before it rejects.
+            gw_queue_seconds: 0.05,
+            // Monthly price of one gateway node.
+            gw_cost_per_replica: 35.0,
         }
     }
 }
@@ -222,6 +235,10 @@ impl Calibration {
                 obj_service_ms,
                 obj_queue_seconds,
                 obj_cost_per_month,
+                gw_rps_per_replica,
+                gw_service_ms,
+                gw_queue_seconds,
+                gw_cost_per_replica,
             );
         }
         c
@@ -254,6 +271,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("workerJobsPerVcpu", o.worker_jobs_per_vcpu),
         ("cdnRpsPerNode", o.cdn_rps_per_node),
         ("objRpsPerNode", o.obj_rps_per_node),
+        ("gwRpsPerReplica", o.gw_rps_per_replica),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -286,6 +304,9 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("objServiceMs", o.obj_service_ms),
         ("objQueueSeconds", o.obj_queue_seconds),
         ("objCostPerMonth", o.obj_cost_per_month),
+        ("gwServiceMs", o.gw_service_ms),
+        ("gwQueueSeconds", o.gw_queue_seconds),
+        ("gwCostPerReplica", o.gw_cost_per_replica),
     ];
     let unit_open = [
         (

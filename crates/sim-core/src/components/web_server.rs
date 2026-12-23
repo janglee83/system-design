@@ -21,6 +21,7 @@ impl ComponentModel for WebServer {
             vec![
                 ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0),
                 ConfigField::number("memoryGb", DEFAULT_MEMORY_GB, 1.0, 64.0),
+                ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
             ],
             &[FaultKind::InstanceDown],
         )

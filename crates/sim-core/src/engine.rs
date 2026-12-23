@@ -2,11 +2,11 @@
 
 use crate::calibration::*;
 use crate::components::cache::{self, Layout};
-use crate::components::cdn;
 use crate::components::{
     self, effective_capacity, effective_cost, ComponentModel, Role, Routing, StepCtx, CLASSES, R,
     S, W,
 };
+use crate::components::{api_gateway, cdn};
 use crate::faults::FaultQueue;
 use crate::histogram::Histogram;
 use crate::rng::Pcg32;
@@ -20,6 +20,8 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
     let instances = model.instances(n);
     NodeRt {
         id: n.id.clone(),
+        kind: model.kind(),
+        route_share: components::num_or_zero(n, components::ROUTE_SHARE, 0.0),
         role: meta.role,
         routing: model.routing(),
         is_entry: meta.is_entry,
@@ -386,9 +388,19 @@ impl<'a> Engine<'a> {
                 if up.is_empty() {
                     return Vec::new();
                 }
+                let targets = if n.kind == "api-gateway" {
+                    let shares: Vec<f64> =
+                        up.iter().map(|&(c, _)| self.nodes[c].route_share).collect();
+                    up.iter()
+                        .zip(api_gateway::route_weights(&shares))
+                        .map(|(&(c, k), w)| (c, k, w))
+                        .collect()
+                } else {
+                    equal(up)
+                };
                 vec![Stage {
                     kind: StageKind::Http,
-                    targets: equal(up),
+                    targets,
                     frac: all,
                     hit: 0.0,
                 }]

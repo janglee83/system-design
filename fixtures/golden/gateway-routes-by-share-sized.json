@@ -1,0 +1,71 @@
+{
+  "id": "gateway-routes-by-share-sized",
+  "description": "The same split with orders given two servers: each route has the capacity its share needs, so nothing is rejected.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "api",
+          "kind": "api-gateway",
+          "replicas": 2
+        },
+        {
+          "id": "orders",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "routeShare": 0.8
+          }
+        },
+        {
+          "id": "catalog",
+          "kind": "web-server",
+          "config": {
+            "routeShare": 0.2
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-api",
+          "from": "users",
+          "to": "api",
+          "kind": "http"
+        },
+        {
+          "id": "api-orders",
+          "from": "api",
+          "to": "orders",
+          "kind": "http"
+        },
+        {
+          "id": "api-catalog",
+          "from": "api",
+          "to": "catalog",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 14000,
+      "writeRatio": 0.2,
+      "arrivals": "uniform"
+    },
+    "seed": 9
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.999
+    },
+    "requestsRejected": {
+      "==": 0
+    },
+    "p95": {
+      "<=": 20
+    }
+  }
+}

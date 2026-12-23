@@ -56,7 +56,7 @@ pub const DYNAMIC: &[&str] = &[];
 pub const BEHAVIORS: &[&str] = &[];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 44] = [
+pub const CALIBRATION_FIELDS: [&str; 48] = [
     "cacheCostPerGb",
     "cacheItemsPerGb",
     "cacheKeySkew",
@@ -71,6 +71,10 @@ pub const CALIBRATION_FIELDS: [&str; 44] = [
     "edgeDelayDbMs",
     "edgeDelayHttpMs",
     "edgeDelayMsgMs",
+    "gwCostPerReplica",
+    "gwQueueSeconds",
+    "gwRpsPerReplica",
+    "gwServiceMs",
     "kvCostPerNode",
     "kvOpsPerNode",
     "kvQueueSeconds",
@@ -262,7 +266,10 @@ mod tests {
             c.config_keys.keys().cloned().collect::<Vec<_>>(),
             c.components
         );
-        assert_eq!(c.config_keys["web-server"], vec!["cpu", "memoryGb"]);
+        assert_eq!(
+            c.config_keys["web-server"],
+            vec!["cpu", "memoryGb", "routeShare"]
+        );
         for keys in c.config_keys.values() {
             assert!(sorted(keys));
         }
