@@ -3,12 +3,16 @@
 //! and the content format is unchanged. See
 //! docs/superpowers/specs/2026-12-21-content-workflow-design.md §5.2.
 
-use crate::report::RunSummary;
+use crate::controls::{check_controls, Resolved};
+use crate::engine_input::{lesson_input, mode_input, normalized};
+use crate::report::{Readiness, RunSummary};
 use crate::tree::ContentTree;
-use crate::types::LessonKind;
+use crate::types::{Challenge, Experiment, LessonKind};
 use crate::workflow_issue::{wcodes, WorkflowIssue};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sim_core::{metric_value, simulate, ConfigValue, SimResult};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -465,12 +469,267 @@ fn subjects(tree: &ContentTree) -> BTreeMap<String, Subject> {
     out
 }
 
+/// The engine side of one item: how to build the input of a named run.
+enum Target<'a> {
+    Lesson {
+        exp: &'a Experiment,
+        controls: Resolved<'a>,
+    },
+    Challenge(&'a Challenge),
+}
+
+/// Runs one item's inputs, each (label, seed) at most once, and keeps them in first-use order.
+struct Runner<'a> {
+    target: Target<'a>,
+    cache: BTreeMap<(String, u32), Result<SimResult, String>>,
+    order: Vec<(String, u32)>,
+}
+
+/// A run plus an optional single control override (sweeps).
+type Override<'b> = Option<(&'b str, &'b ConfigValue)>;
+
+impl<'a> Runner<'a> {
+    fn new(target: Target<'a>) -> Self {
+        Runner {
+            target,
+            cache: BTreeMap::new(),
+            order: vec![],
+        }
+    }
+
+    fn exists(&self, r: &RunRef) -> bool {
+        match (&self.target, r) {
+            (Target::Lesson { .. }, RunRef::Defaults) => true,
+            (Target::Lesson { exp, .. }, RunRef::Choice(c)) => {
+                exp.choices.iter().any(|x| &x.id == c)
+            }
+            (Target::Challenge(c), RunRef::Mode(m, _)) => c.modes.iter().any(|x| &x.id == m),
+            _ => false,
+        }
+    }
+
+    fn label(r: &RunRef, over: Override<'_>) -> String {
+        match over {
+            None => r.label(),
+            Some((c, v)) => format!(
+                "{}+{c}={}",
+                r.label(),
+                serde_json::to_string(v).unwrap_or_default()
+            ),
+        }
+    }
+
+    fn input(&self, r: &RunRef, over: Override<'_>) -> Option<Value> {
+        match (&self.target, r) {
+            (Target::Lesson { exp, controls }, RunRef::Defaults | RunRef::Choice(_)) => {
+                let mut set = match r {
+                    RunRef::Choice(id) => exp.choices.iter().find(|c| &c.id == id)?.set.clone(),
+                    _ => BTreeMap::new(),
+                };
+                if let Some((c, v)) = over {
+                    set.insert(c.to_string(), v.clone());
+                }
+                Some(lesson_input(&exp.base, controls, &set))
+            }
+            (Target::Challenge(c), RunRef::Mode(m, d)) => {
+                let mode = c.modes.iter().find(|x| &x.id == m)?;
+                let graph = match d {
+                    DesignKind::Reference => &mode.reference.graph,
+                    DesignKind::Naive => &mode.naive.graph,
+                };
+                Some(mode_input(&normalized(&c.start), mode, graph))
+            }
+            _ => None,
+        }
+    }
+
+    /// The result of run `r` (with `over`) at `seed`. The seed replaces any seed the item sets.
+    fn run(&mut self, r: &RunRef, over: Override<'_>, seed: u32) -> Result<&SimResult, String> {
+        let key = (Self::label(r, over), seed);
+        if !self.cache.contains_key(&key) {
+            let result = match self.input(r, over) {
+                None => Err("unknown run".to_string()),
+                Some(mut v) => {
+                    v["seed"] = Value::from(seed);
+                    serde_json::from_value(v)
+                        .map_err(|e| e.to_string())
+                        .and_then(|i| simulate(&i).map_err(|_| "engine rejected".to_string()))
+                }
+            };
+            self.cache.insert(key.clone(), result);
+            self.order.push(key.clone());
+        }
+        self.cache[&key].as_ref().map_err(Clone::clone)
+    }
+
+    fn metric(
+        &mut self,
+        r: &RunRef,
+        over: Override<'_>,
+        seed: u32,
+        metric: &str,
+    ) -> Result<f64, String> {
+        let res = self.run(r, over, seed)?;
+        metric_value(&res.metrics, metric).ok_or_else(|| "not measured".to_string())
+    }
+
+    fn summaries(&self) -> Vec<RunSummary> {
+        self.order
+            .iter()
+            .filter_map(|k| {
+                let r = self.cache[k].as_ref().ok()?;
+                Some(RunSummary::of(format!("{}@seed{}", k.0, k.1), r))
+            })
+            .collect()
+    }
+}
+
+fn holds(op: CmpOp, left: f64, right: f64) -> bool {
+    match op {
+        CmpOp::Lt => left < right,
+        CmpOp::Le => left <= right,
+        CmpOp::Gt => left > right,
+        CmpOp::Ge => left >= right,
+    }
+}
+
+/// `left op right'` with the factor or delta applied; returns the adjusted right side shown in
+/// failures. For `<`/`<=` a delta is added to the left side, so it is subtracted from the right.
+fn adjusted(c: &CompareClaim, right: f64) -> f64 {
+    match (c.factor, c.delta, c.op) {
+        (Some(f), _, _) => f * right,
+        (_, Some(d), CmpOp::Lt | CmpOp::Le) => right - d,
+        (_, Some(d), CmpOp::Gt | CmpOp::Ge) => right + d,
+        _ => right,
+    }
+}
+
+fn check_compare(
+    path: &str,
+    c: &CompareClaim,
+    seeds: &[u32],
+    runner: &mut Runner<'_>,
+) -> Option<WorkflowIssue> {
+    let fail = |seed: u32, detail: String| {
+        let d = if seeds.len() > 1 {
+            format!("{detail} seed={seed}")
+        } else {
+            detail
+        };
+        WorkflowIssue::new(wcodes::CLAIM_COMPARE_FAILS, path)
+            .id(c.id.clone())
+            .field(c.metric.clone())
+            .detail(d)
+    };
+    for &seed in seeds {
+        let left = runner.metric(&c.left, None, seed, &c.metric);
+        let right = runner.metric(&c.right, None, seed, &c.metric);
+        match (left, right) {
+            (Ok(l), Ok(r)) => {
+                let rhs = adjusted(c, r);
+                if !holds(c.op, l, rhs) {
+                    return Some(fail(seed, format!("right={rhs}")).measured(l));
+                }
+            }
+            (Err(e), _) | (_, Err(e)) => return Some(fail(seed, e)),
+        }
+    }
+    None
+}
+
+fn check_file(path: &str, file: &ClaimsFile, runner: &mut Runner<'_>) -> Vec<WorkflowIssue> {
+    let mut issues = vec![];
+    for claim in &file.claims {
+        let refs: Vec<(&str, &RunRef)> = match claim {
+            Claim::Compare(c) => vec![("left", &c.left), ("right", &c.right)],
+            Claim::Sweep(c) => vec![("from", &c.from)],
+        };
+        let unknown: Vec<WorkflowIssue> = refs
+            .iter()
+            .filter(|(_, r)| !runner.exists(r))
+            .map(|(field, r)| {
+                WorkflowIssue::new(wcodes::CLAIM_UNKNOWN_RUN, path)
+                    .id(claim.id())
+                    .field(*field)
+                    .detail(r.label())
+            })
+            .collect();
+        if !unknown.is_empty() {
+            issues.extend(unknown);
+            continue;
+        }
+        match claim {
+            Claim::Compare(c) => issues.extend(check_compare(path, c, &file.seeds, runner)),
+            Claim::Sweep(_) => {}
+        }
+    }
+    issues
+}
+
 /// Check every claims file of `set` against `tree`. With `strict`, a missing claims file for an
-/// experiment lesson or challenge is blocking.
+/// experiment lesson or challenge is blocking. Items that fail validation or are blocked are
+/// skipped (no runs, no issues): `content validate` reports them.
 pub fn check_claims(tree: &ContentTree, set: &ClaimsSet, strict: bool) -> ClaimsReport {
     let _ = strict;
     let subjects = subjects(tree);
-    let mut items = vec![];
+    let analysis = crate::analyze(tree);
+    let planned = crate::checks::Ctx::new(analysis.parsed.levels.as_ref()).planned;
+    let runnable = |id: &str| {
+        analysis.report.items.iter().any(|i| {
+            i.id == id
+                && !i.issues.iter().any(|x| x.blocking)
+                && i.readiness == Some(Readiness::Ready)
+        })
+    };
+    let target = |id: &str| -> Option<Target<'_>> {
+        if let Some(l) = analysis.parsed.lessons.iter().find(|l| l.id == id) {
+            let exp = l.doc.as_ref()?.experiment.as_ref()?;
+            let (_, controls) = check_controls(&l.file("lesson.json"), exp, &planned);
+            return Some(Target::Lesson {
+                exp,
+                controls: controls?,
+            });
+        }
+        let c = analysis.parsed.challenges.iter().find(|c| c.id == id)?;
+        Some(Target::Challenge(c.doc.as_ref()?))
+    };
+
+    let mut items: Vec<ClaimsItem> = set
+        .files
+        .par_iter()
+        .map(|(stem, text)| {
+            let path = claims_path(stem);
+            let mut item = ClaimsItem {
+                id: stem.clone(),
+                issues: vec![],
+                runs: vec![],
+            };
+            let file = match parse_file(stem, text) {
+                Err(issues) => {
+                    item.issues = issues;
+                    return item;
+                }
+                Ok(f) => f,
+            };
+            match subjects.get(stem) {
+                None => item
+                    .issues
+                    .push(WorkflowIssue::new(wcodes::CLAIM_UNKNOWN_ITEM, path)),
+                Some(Subject::Reading) => item.issues.push(
+                    WorkflowIssue::new(wcodes::CLAIM_UNKNOWN_ITEM, path).detail("reading lesson"),
+                ),
+                Some(_) if !runnable(stem) => {}
+                Some(_) => {
+                    if let Some(t) = target(stem) {
+                        let mut runner = Runner::new(t);
+                        item.issues = check_file(&path, &file, &mut runner);
+                        item.runs = runner.summaries();
+                    }
+                }
+            }
+            item
+        })
+        .collect();
     if !set.stray.is_empty() {
         items.push(ClaimsItem {
             id: "claims".into(),
@@ -483,28 +742,6 @@ pub fn check_claims(tree: &ContentTree, set: &ClaimsSet, strict: bool) -> Claims
                 .collect(),
             runs: vec![],
         });
-    }
-    for (stem, text) in &set.files {
-        let mut item = ClaimsItem {
-            id: stem.clone(),
-            issues: vec![],
-            runs: vec![],
-        };
-        match parse_file(stem, text) {
-            Err(issues) => item.issues = issues,
-            Ok(_file) => match subjects.get(stem) {
-                None => item.issues.push(WorkflowIssue::new(
-                    wcodes::CLAIM_UNKNOWN_ITEM,
-                    claims_path(stem),
-                )),
-                Some(Subject::Reading) => item.issues.push(
-                    WorkflowIssue::new(wcodes::CLAIM_UNKNOWN_ITEM, claims_path(stem))
-                        .detail("reading lesson"),
-                ),
-                Some(_) => {}
-            },
-        }
-        items.push(item);
     }
     ClaimsReport::new(items)
 }
@@ -701,5 +938,150 @@ mod tests {
             s.stray,
             vec!["claims/README.md", "claims/bad.json", "claims/sub"]
         );
+    }
+
+    fn set_of(files: &[serde_json::Value]) -> ClaimsSet {
+        let mut set = ClaimsSet::default();
+        for f in files {
+            set.files
+                .insert(f["item"].as_str().unwrap().to_string(), f.to_string());
+        }
+        set
+    }
+
+    fn item<'a>(r: &'a ClaimsReport, id: &str) -> &'a ClaimsItem {
+        r.items.iter().find(|i| i.id == id).unwrap()
+    }
+
+    // Measured on the good tree (seed 1): choice:A p95 4.6757…, choice:B and choice:C p95
+    // 953.86…; mode:standard/reference p95 4.6757…, mode:standard/naive p95 953.86….
+
+    #[test]
+    fn good_compare_claims_pass_and_record_runs() {
+        let shop = json!({"formatVersion": 1, "item": "c-l0-fx-shop", "claims": [
+            {"id": "ref-faster", "type": "compare", "left": "mode:standard/reference",
+             "right": "mode:standard/naive", "metric": "p95", "op": "<", "factor": 0.1},
+            {"id": "ref-cheaper-in-chaos", "type": "compare", "left": "mode:chaos/naive",
+             "right": "mode:chaos/reference", "metric": "costPerMonth", "op": "<"}
+        ]});
+        let r = check_claims(&good_tree(), &set_of(&[good_file(), shop]), false);
+        assert_eq!(r.failed, 0, "{r:#?}");
+        let labels: Vec<&str> = item(&r, "l0-fx-capacity")
+            .runs
+            .iter()
+            .map(|x| x.label.as_str())
+            .collect();
+        assert!(labels.contains(&"choice:A@seed1"), "{labels:?}");
+        assert!(labels.contains(&"choice:B@seed1"), "{labels:?}");
+    }
+
+    #[test]
+    fn a_compare_that_does_not_hold_fails_with_both_values() {
+        let mut v = good_file();
+        v["claims"][0]["op"] = json!(">");
+        let r = check_claims(&good_tree(), &set_of(&[v]), false);
+        let i = &item(&r, "l0-fx-capacity").issues[0];
+        assert_eq!(i.code, wcodes::CLAIM_COMPARE_FAILS);
+        assert_eq!(i.id.as_deref(), Some("a-faster"));
+        assert_eq!(i.field.as_deref(), Some("p95"));
+        assert!((i.measured.unwrap() - 4.6757).abs() < 0.01);
+        assert!(
+            i.detail.as_deref().unwrap().starts_with("right=95.38"),
+            "{i:?}"
+        ); // 0.1 × 953.86
+    }
+
+    #[test]
+    fn delta_and_factor_shift_the_right_side() {
+        // A + 900 < B holds (4.7 + 900 < 953.9); A + 950 < B does not.
+        let mut v = good_file();
+        v["claims"][0].as_object_mut().unwrap().remove("factor");
+        v["claims"][0]["delta"] = json!(900);
+        assert_eq!(
+            check_claims(&good_tree(), &set_of(&[v.clone()]), false).failed,
+            0
+        );
+        v["claims"][0]["delta"] = json!(950);
+        assert_eq!(check_claims(&good_tree(), &set_of(&[v]), false).failed, 1);
+        // B > A + 900 holds; B > A + 950 does not.
+        let mut g = good_file();
+        g["claims"][0] = json!({"id": "b-slower", "type": "compare", "left": "choice:B",
+            "right": "choice:A", "metric": "p95", "op": ">", "delta": 900});
+        assert_eq!(
+            check_claims(&good_tree(), &set_of(&[g.clone()]), false).failed,
+            0
+        );
+        g["claims"][0]["delta"] = json!(950);
+        assert_eq!(check_claims(&good_tree(), &set_of(&[g]), false).failed, 1);
+    }
+
+    #[test]
+    fn runs_that_do_not_exist_are_unknown() {
+        for (left, right) in [
+            ("choice:F", "choice:A"),
+            ("mode:standard/reference", "choice:A"),
+        ] {
+            let mut v = good_file();
+            v["claims"][0]["left"] = json!(left);
+            v["claims"][0]["right"] = json!(right);
+            let r = check_claims(&good_tree(), &set_of(&[v]), false);
+            let i = &item(&r, "l0-fx-capacity").issues[0];
+            assert_eq!(i.code, wcodes::CLAIM_UNKNOWN_RUN, "{left}");
+            assert_eq!(i.field.as_deref(), Some("left"));
+        }
+        let shop = json!({"formatVersion": 1, "item": "c-l0-fx-shop", "claims": [
+            {"id": "x1", "type": "compare", "left": "mode:nope/reference",
+             "right": "mode:standard/naive", "metric": "p95", "op": "<"},
+            {"id": "x2", "type": "compare", "left": "defaults",
+             "right": "mode:standard/naive", "metric": "p95", "op": "<"}
+        ]});
+        let r = check_claims(&good_tree(), &set_of(&[shop]), false);
+        let codes: Vec<&str> = item(&r, "c-l0-fx-shop")
+            .issues
+            .iter()
+            .map(|i| i.code.as_str())
+            .collect();
+        assert_eq!(
+            codes,
+            vec![wcodes::CLAIM_UNKNOWN_RUN, wcodes::CLAIM_UNKNOWN_RUN]
+        );
+    }
+
+    #[test]
+    fn defaults_is_every_control_at_its_default() {
+        // Defaults: cpu 1, timeout 1000, the same settings as choice C.
+        let mut v = good_file();
+        v["claims"][0] = json!({"id": "d-like-c", "type": "compare", "left": "defaults",
+            "right": "choice:A", "metric": "p95", "op": ">", "factor": 10});
+        let r = check_claims(&good_tree(), &set_of(&[v]), false);
+        assert_eq!(r.failed, 0, "{r:#?}");
+    }
+
+    #[test]
+    fn a_metric_that_is_not_measured_fails() {
+        let mut v = good_file();
+        v["claims"][0]["metric"] = json!("staleReads");
+        let r = check_claims(&good_tree(), &set_of(&[v]), false);
+        let i = &item(&r, "l0-fx-capacity").issues[0];
+        assert_eq!(i.code, wcodes::CLAIM_COMPARE_FAILS);
+        assert_eq!(i.detail.as_deref(), Some("not measured"));
+    }
+
+    #[test]
+    fn blocked_and_invalid_items_are_skipped() {
+        let mut t = good_tree();
+        crate::test_util::edit_json(&mut t, "l0-fx-capacity", |v| {
+            v["experiment"]["base"]["graph"]["nodes"][1]["kind"] = json!("redis")
+        });
+        let r = check_claims(&t, &set_of(&[good_file()]), false);
+        let it = item(&r, "l0-fx-capacity");
+        assert!(it.issues.is_empty() && it.runs.is_empty(), "{it:?}");
+        let mut t = good_tree();
+        crate::test_util::edit_json(&mut t, "l0-fx-capacity", |v| {
+            v["experiment"]["goals"][0]["value"] = json!(1)
+        });
+        let r = check_claims(&t, &set_of(&[good_file()]), false);
+        let it = item(&r, "l0-fx-capacity");
+        assert!(it.issues.is_empty() && it.runs.is_empty(), "{it:?}");
     }
 }
