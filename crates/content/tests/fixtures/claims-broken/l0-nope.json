@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "item": "l0-nope",
+  "claims": [
+    { "id": "anything", "type": "compare", "left": "choice:A", "right": "choice:B", "metric": "p95", "op": "<" }
+  ]
+}

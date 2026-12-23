@@ -364,8 +364,14 @@ pub struct ClaimsSet {
 
 /// Read `<dir>/claims/`. A missing folder is an empty set. Dot files are ignored.
 pub fn load_claims(dir: &Path) -> std::io::Result<ClaimsSet> {
+    load_claims_from(&dir.join("claims"))
+}
+
+/// Read claims files from `claims_dir` itself (the CLI's `--claims <dir>`). Reported paths
+/// still read `claims/<file>`.
+pub fn load_claims_from(claims_dir: &Path) -> std::io::Result<ClaimsSet> {
     let mut set = ClaimsSet::default();
-    let read = match std::fs::read_dir(dir.join("claims")) {
+    let read = match std::fs::read_dir(claims_dir) {
         Ok(r) => r,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(set),
         Err(e) => return Err(e),
@@ -436,6 +442,31 @@ impl ClaimsReport {
 
     pub fn has_blocking(&self) -> bool {
         self.failed > 0
+    }
+
+    /// `PASS <id>` per item without a blocking issue, then `WARN|FAIL <id> <issue>` lines,
+    /// then `N items: P passed, F failed, W warnings`.
+    pub fn to_text(&self) -> String {
+        let mut out = String::new();
+        for item in &self.items {
+            if !item.issues.iter().any(|i| i.blocking) {
+                out.push_str(&format!("PASS {}\n", item.id));
+            }
+        }
+        for item in &self.items {
+            for i in &item.issues {
+                let tag = if i.blocking { "FAIL" } else { "WARN" };
+                out.push_str(&format!("{tag} {} {}\n", item.id, i.to_text()));
+            }
+        }
+        out.push_str(&format!(
+            "{} items: {} passed, {} failed, {} warnings\n",
+            self.items.len(),
+            self.passed,
+            self.failed,
+            self.warnings
+        ));
+        out
     }
 }
 

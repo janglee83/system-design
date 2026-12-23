@@ -1,0 +1,7 @@
+---
+source: crates/content/tests/workflow_golden.rs
+expression: r.to_text()
+---
+PASS c-l0-fx-shop
+PASS l0-fx-capacity
+2 items: 2 passed, 0 failed, 0 warnings

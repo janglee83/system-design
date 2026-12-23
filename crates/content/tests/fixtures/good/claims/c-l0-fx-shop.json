@@ -1,0 +1,25 @@
+{
+  "formatVersion": 1,
+  "item": "c-l0-fx-shop",
+  "seeds": [1, 2],
+  "marginPct": 5,
+  "claims": [
+    {
+      "id": "reference-much-faster",
+      "type": "compare",
+      "left": "mode:standard/reference",
+      "right": "mode:standard/naive",
+      "metric": "p95",
+      "op": "<",
+      "factor": 0.1
+    },
+    {
+      "id": "redundancy-keeps-it-up",
+      "type": "compare",
+      "left": "mode:chaos/reference",
+      "right": "mode:chaos/naive",
+      "metric": "availability",
+      "op": ">"
+    }
+  ]
+}

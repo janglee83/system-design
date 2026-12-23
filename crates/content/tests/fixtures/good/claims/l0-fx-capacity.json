@@ -1,0 +1,24 @@
+{
+  "formatVersion": 1,
+  "item": "l0-fx-capacity",
+  "seeds": [1, 2, 3],
+  "claims": [
+    {
+      "id": "two-cpus-much-faster",
+      "type": "compare",
+      "left": "choice:A",
+      "right": "choice:B",
+      "metric": "p95",
+      "op": "<",
+      "factor": 0.1
+    },
+    {
+      "id": "more-cpu-fewer-rejections",
+      "type": "sweep",
+      "control": "cpu",
+      "from": "choice:B",
+      "metric": "requestsRejected",
+      "trend": "non-increasing"
+    }
+  ]
+}

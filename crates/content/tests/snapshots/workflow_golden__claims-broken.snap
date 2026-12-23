@@ -1,0 +1,30 @@
+---
+source: crates/content/tests/workflow_golden.rs
+expression: r.to_text()
+---
+PASS c-l0-fx-shop
+FAIL bad claim.parse claims/bad.json (EOF while parsing a value at line 1 column 37)
+WARN c-l0-fx-shop claim.missing claims/c-l0-fx-shop.json
+FAIL claims claim.parse claims/notes.txt (not a claims file)
+WARN l0-fx-capacity claim.thin-margin claims/l0-fx-capacity.json id=choice:A field=fast measured=4.6757543095443195 (threshold 5)
+WARN l0-fx-capacity claim.thin-margin claims/l0-fx-capacity.json id=choice:A field=volume measured=119547 (threshold 119547)
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:A field=volume measured=120198 (seed=2 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:A field=volume measured=120376 (seed=3 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:A field=volume measured=119885 (seed=4 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:A field=volume measured=120152 (seed=5 fails (seed 1 passes))
+WARN l0-fx-capacity claim.thin-margin claims/l0-fx-capacity.json id=choice:B field=volume measured=119547 (threshold 119547)
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:B field=volume measured=120198 (seed=2 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:B field=volume measured=120376 (seed=3 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:B field=volume measured=119885 (seed=4 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:B field=volume measured=120152 (seed=5 fails (seed 1 passes))
+WARN l0-fx-capacity claim.thin-margin claims/l0-fx-capacity.json id=choice:C field=volume measured=119547 (threshold 119547)
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:C field=volume measured=120198 (seed=2 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:C field=volume measured=120376 (seed=3 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:C field=volume measured=119885 (seed=4 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.seed-flip claims/l0-fx-capacity.json id=choice:C field=volume measured=120152 (seed=5 fails (seed 1 passes))
+FAIL l0-fx-capacity claim.unknown-run claims/l0-fx-capacity.json id=no-such-choice field=left (choice:F)
+FAIL l0-fx-capacity claim.unknown-control claims/l0-fx-capacity.json id=no-such-control field=control (ram)
+FAIL l0-fx-capacity claim.compare-fails claims/l0-fx-capacity.json id=backwards field=p95 measured=4.6757543095443195 (right=953.8614152175433 seed=1)
+FAIL l0-fx-capacity claim.trend-fails claims/l0-fx-capacity.json id=wrong-direction field=p95 (cpu: 1=953.8614152175433, 2=4.6757543095443195, 4=4.6757543095443195 seed=1)
+FAIL l0-nope claim.unknown-item claims/l0-nope.json
+5 items: 1 passed, 4 failed, 5 warnings

@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "item": "l0-fx-capacity",
+  "seeds": [1, 2, 3, 4, 5],
+  "claims": [
+    { "id": "no-such-choice", "type": "compare", "left": "choice:F", "right": "choice:A", "metric": "p95", "op": "<" },
+    { "id": "no-such-control", "type": "sweep", "control": "ram", "from": "choice:B", "metric": "p95", "trend": "decreasing" },
+    { "id": "backwards", "type": "compare", "left": "choice:A", "right": "choice:B", "metric": "p95", "op": ">" },
+    { "id": "wrong-direction", "type": "sweep", "control": "cpu", "from": "choice:B", "metric": "p95", "trend": "increasing" }
+  ]
+}
