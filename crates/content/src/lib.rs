@@ -32,7 +32,12 @@ pub mod report;
 pub(crate) mod structure;
 
 pub use curriculum::{curriculum, curriculum_json, Curriculum};
+
+// Content workflow (docs/superpowers/specs/2026-12-21-content-workflow-design.md).
+pub mod queue;
+pub mod workflow_issue;
 pub use report::{ItemKind, ItemReport, Readiness, Report, RunSummary};
+pub use workflow_issue::{wcodes, WorkflowIssue};
 
 use structure::{Item, LEVELS_ID, LEVELS_PATH};
 
