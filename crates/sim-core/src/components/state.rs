@@ -59,6 +59,8 @@ pub struct NodeState {
     pub(crate) degraded: bool,
     /// Databases: serving is paused until this time (db-stalled, R10).
     pub(crate) stall_until: Option<f64>,
+    /// Autoscaled nodes only (R16).
+    pub(crate) autoscaler: Option<crate::dynamics::autoscale::Autoscaler>,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

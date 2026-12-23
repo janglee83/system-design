@@ -1,0 +1,73 @@
+{
+  "id": "autoscale-recovers-after-warmup",
+  "description": "Traffic triples at 10 s for 40 s. The autoscaler launches instances at once, but they only take traffic after the 20 s warm-up: requests are rejected until then, and the tier copes afterwards.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {
+            "autoscale": true,
+            "maxReplicas": 10,
+            "targetBusy": 0.6
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 8000,
+      "arrivals": "uniform",
+      "surge": {
+        "factor": 3,
+        "atMs": 10000,
+        "durationMs": 40000
+      }
+    },
+    "durationMs": 60000,
+    "seed": 13
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.85
+    },
+    "peakInstances": {
+      ">=": 4,
+      "<=": 10
+    },
+    "p50": {
+      "<=": 20
+    },
+    "costPerMonth": {
+      ">=": 96
+    }
+  },
+  "expectEvents": [
+    "autoscale.launch",
+    "autoscale.ready"
+  ]
+}

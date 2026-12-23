@@ -1,0 +1,55 @@
+{
+  "id": "autoscale-off-stays-overloaded",
+  "description": "The same surge with a fixed tier of two servers: it is overloaded for the whole 40 s.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2,
+          "config": {}
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "e2",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 8000,
+      "arrivals": "uniform",
+      "surge": {
+        "factor": 3,
+        "atMs": 10000,
+        "durationMs": 40000
+      }
+    },
+    "durationMs": 60000,
+    "seed": 13
+  },
+  "expect": {
+    "availability": {
+      "<=": 0.85
+    }
+  }
+}

@@ -248,6 +248,15 @@ pub fn num_or_zero(node: &Node, key: &str, default: f64) -> f64 {
 }
 
 /// Config keys any node may set to override its own capacity and price.
+/// Autoscaling fields shared by `web-server` and `worker` (plan 1b R16).
+pub fn autoscale_fields() -> Vec<ConfigField> {
+    vec![
+        ConfigField::toggle("autoscale", false),
+        ConfigField::integer("maxReplicas", 10.0, 1.0, 1000.0),
+        ConfigField::number("targetBusy", 0.6, 0.1, 0.95),
+    ]
+}
+
 /// Config key a gateway child sets for its share of the gateway's calls (R24).
 pub const ROUTE_SHARE: &str = "routeShare";
 

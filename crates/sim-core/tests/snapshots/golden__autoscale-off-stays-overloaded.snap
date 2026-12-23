@@ -1,0 +1,39 @@
+---
+source: crates/sim-core/tests/golden.rs
+expression: result.metrics
+---
+{
+  "p50": 953.8614152175433,
+  "p95": 953.8614152175433,
+  "p99": 953.8614152175433,
+  "availability": 0.8002785714285714,
+  "throughputRps": 14938.533333333333,
+  "costPerMonth": 95.0,
+  "spofCount": 0,
+  "exposedBackends": 0,
+  "peakBusy": 1.0,
+  "peakDbConnections": 0.0,
+  "cacheOps": 0.0,
+  "requestsTotal": 1120000.0,
+  "requestsOk": 896312.0,
+  "requestsRejected": 223688.0,
+  "requestsTimedOut": 0.0,
+  "requestsUnreachable": 0.0,
+  "duplicateIds": null,
+  "outOfOrderIds": null,
+  "lostUpdates": null,
+  "writeConflicts": null,
+  "duplicateWrites": null,
+  "staleReads": null,
+  "peakQueueDepth": null,
+  "lostMessages": null,
+  "statusFlaps": null,
+  "staleOnline": null,
+  "inboxWritesPerSec": null,
+  "lostSessions": null,
+  "requestsThrottled": null,
+  "retriesSent": null,
+  "cacheHitRatio": null,
+  "cdnHitRatio": null,
+  "peakInstances": null
+}

@@ -7,6 +7,7 @@ use crate::components::{
     S, W,
 };
 use crate::components::{api_gateway, cdn};
+use crate::dynamics::autoscale::Autoscaler;
 use crate::faults::FaultQueue;
 use crate::histogram::Histogram;
 use crate::rng::Pcg32;
@@ -60,6 +61,19 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
         slow_queue: 0.0,
         degraded: false,
         stall_until: None,
+        autoscaler: (n.config.get("autoscale").and_then(ConfigValue::as_bool) == Some(true)).then(
+            || {
+                let min = model.instances(n);
+                let max = n
+                    .config
+                    .get("maxReplicas")
+                    .and_then(ConfigValue::as_f64)
+                    .unwrap_or(10.0) as u32;
+                let target = components::num(n, "targetBusy", 0.6);
+                let unit = effective_cost(model, n, cal) / f64::from(min.max(1));
+                Autoscaler::new(min, max, target, unit)
+            },
+        ),
     }
 }
 
@@ -130,6 +144,7 @@ pub(crate) struct Engine<'a> {
     /// trace walk reuse them so all three see the same split (review fix).
     pub(crate) tick_stages: Vec<Vec<Stage>>,
     peak_queue_depth: f64,
+    pub(crate) peak_instances: f64,
     static_at_edge: f64,
     static_hits: f64,
     cache_lookups: f64,
@@ -268,6 +283,7 @@ impl<'a> Engine<'a> {
             cache_ops: 0.0,
             tick_stages: Vec::new(),
             peak_queue_depth: 0.0,
+            peak_instances: 0.0,
             static_at_edge: 0.0,
             static_hits: 0.0,
             cache_lookups: 0.0,
@@ -358,6 +374,7 @@ impl<'a> Engine<'a> {
             self.resolve(i);
         }
         self.book_clients();
+        self.autoscale();
     }
 
     /// Where node i sends traffic this tick, as stages (plan 1b R5). Clients and balancers have
@@ -752,7 +769,16 @@ impl<'a> Engine<'a> {
             .flat_map(|&c| self.nodes[c].children.iter())
             .filter(|&&(target, _)| !self.nodes[target].is_entry)
             .count() as u32;
-        let cost_per_month = self.nodes.iter().map(|n| n.cost).sum();
+        // Autoscaled nodes pay for the instances they ran, averaged over the run (R16).
+        let run_ms = f64::from(self.ticks) * TICK_MS;
+        let cost_per_month = self
+            .nodes
+            .iter()
+            .map(|n| match &n.autoscaler {
+                Some(a) => a.unit_cost * a.instance_ms / run_ms,
+                None => n.cost,
+            })
+            .sum();
         let has_queue = self.nodes.iter().any(|n| n.role == Role::Queue);
 
         let metrics = Metrics {
@@ -775,6 +801,11 @@ impl<'a> Engine<'a> {
                 }
             }),
             peak_queue_depth: has_queue.then_some(self.peak_queue_depth),
+            peak_instances: self
+                .nodes
+                .iter()
+                .any(|n| n.autoscaler.is_some())
+                .then_some(self.peak_instances),
             cdn_hit_ratio: self.nodes.iter().any(|n| n.role == Role::Edge).then(|| {
                 if self.static_at_edge > 0.0 {
                     self.static_hits / self.static_at_edge

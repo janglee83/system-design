@@ -72,6 +72,9 @@ pub struct Calibration {
     pub slow_instance_factor: f64,
     pub db_overload_share: f64,
     pub db_stall_ms: f64,
+    pub autoscale_interval_ms: f64,
+    pub autoscale_warmup_ms: f64,
+    pub autoscale_cooldown_ms: f64,
 }
 
 impl Default for Calibration {
@@ -197,6 +200,14 @@ impl Default for Calibration {
             // How long a database stops answering during db-stalled (a lock pile-up or a long checkpoint);
             // work queues meanwhile and drains when it resumes.
             db_stall_ms: 3_000.0,
+            // How often an autoscaler looks at average busy and decides (one metrics period).
+            autoscale_interval_ms: 1_000.0,
+            // Time from launching an instance to it taking traffic (boot, app start, health checks).
+            // Real VMs take one to a few minutes; 20 s keeps lessons short while a surge can still
+            // outrun the autoscaler.
+            autoscale_warmup_ms: 20_000.0,
+            // Quiet time after any scaling action before the autoscaler may remove an instance.
+            autoscale_cooldown_ms: 10_000.0,
         }
     }
 }
@@ -270,6 +281,9 @@ impl Calibration {
                 slow_instance_factor,
                 db_overload_share,
                 db_stall_ms,
+                autoscale_interval_ms,
+                autoscale_warmup_ms,
+                autoscale_cooldown_ms,
             );
         }
         c
@@ -306,6 +320,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("tpRpsLimit", o.tp_rps_limit),
         ("thirdPartySlowFactor", o.third_party_slow_factor),
         ("slowInstanceFactor", o.slow_instance_factor),
+        ("autoscaleIntervalMs", o.autoscale_interval_ms),
     ];
     let non_negative = [
         ("webServiceMs", o.web_service_ms),
@@ -344,6 +359,8 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("tpServiceMs", o.tp_service_ms),
         ("tpCostPerMonth", o.tp_cost_per_month),
         ("dbStallMs", o.db_stall_ms),
+        ("autoscaleWarmupMs", o.autoscale_warmup_ms),
+        ("autoscaleCooldownMs", o.autoscale_cooldown_ms),
     ];
     let unit_open = [
         (

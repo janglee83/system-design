@@ -99,6 +99,7 @@ pub use grade::{grade, metric_value};
 #[cfg(test)]
 pub(crate) mod test_util;
 
+mod dynamics;
 mod engine;
 pub mod simulate;
 pub use simulate::{check_input, simulate};

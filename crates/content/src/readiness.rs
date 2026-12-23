@@ -266,9 +266,9 @@ mod tests {
                     as Box<dyn FnOnce(&mut Value)>,
             ),
             (
-                "config.web-server.autoscale",
+                "config.web-server.overclock",
                 Box::new(|e: &mut Value| {
-                    e["base"]["graph"]["nodes"][1]["config"]["autoscale"] = true.into()
+                    e["base"]["graph"]["nodes"][1]["config"]["overclock"] = true.into()
                 }),
             ),
             (

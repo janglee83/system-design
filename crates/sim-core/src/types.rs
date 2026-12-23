@@ -263,6 +263,9 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub slow_instance_factor: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub db_overload_share: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub db_stall_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub autoscale_interval_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub autoscale_warmup_ms: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub autoscale_cooldown_ms: Option<f64>,
 }
 }
 

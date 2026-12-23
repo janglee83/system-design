@@ -18,11 +18,14 @@ impl ComponentModel for WebServer {
             Role::Service,
             &[EdgeKind::Http],
             false,
-            vec![
+            [
                 ConfigField::integer("cpu", DEFAULT_CPU, 1.0, 16.0),
                 ConfigField::number("memoryGb", DEFAULT_MEMORY_GB, 1.0, 64.0),
                 ConfigField::number(super::ROUTE_SHARE, 0.0, 0.0, 1.0),
-            ],
+            ]
+            .into_iter()
+            .chain(super::autoscale_fields())
+            .collect(),
             &[FaultKind::InstanceDown, FaultKind::InstanceSlow],
         )
     }

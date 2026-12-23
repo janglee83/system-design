@@ -43,7 +43,7 @@ describe("capabilities", () => {
     expect(c.faults).toEqual(["traffic-surge-3x", "instance-down", "lb-node-down", "db-primary-down"]);
     expect(c.workloadParams).toEqual([]);
     expect(c.nodeOverrideKeys).toEqual(["costPerMonth", "rpsPerInstance", "serviceMs"]);
-    expect(c.configKeys["web-server"]).toEqual(["cpu", "memoryGb", "routeShare"]);
+    expect(c.configKeys["web-server"]).toEqual(["autoscale", "cpu", "maxReplicas", "memoryGb", "routeShare", "targetBusy"]);
     expect(c.configKeys["client"]).toEqual([]);
     expect(c.calibrationFields).toEqual(Object.keys(sim.defaultCalibration()).sort());
     expect(c.metrics).toContain("p95");
