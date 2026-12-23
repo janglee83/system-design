@@ -74,6 +74,8 @@ pub struct NodeState {
     pub(crate) id_fails: bool,
     pub(crate) presence: Option<crate::behaviors::Presence>,
     pub(crate) fanout: crate::behaviors::Fanout,
+    /// Clients: extra latency per request for opening a connection (keepAlive off, R24).
+    pub(crate) setup_ms: f64,
     /// Queues only: messages refused for a full backlog or lost with the last broker (R8).
     pub(crate) lost_messages: f64,
 }

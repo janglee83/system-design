@@ -80,6 +80,7 @@ pub struct Calibration {
     pub cb_window_ms: f64,
     pub cb_open_ms: f64,
     pub cb_probe_share: f64,
+    pub conn_setup_ms: f64,
 }
 
 impl Default for Calibration {
@@ -223,6 +224,9 @@ impl Default for Calibration {
             cb_open_ms: 2_000.0,
             // Share of calls a half-open breaker lets through to test whether the dependency recovered.
             cb_probe_share: 0.1,
+            // Extra time a request pays when the client opens a new connection for it: DNS lookup, TCP
+            // handshake and TLS handshake, about one round trip each at 20 ms.
+            conn_setup_ms: 60.0,
         }
     }
 }
@@ -304,6 +308,7 @@ impl Calibration {
                 cb_window_ms,
                 cb_open_ms,
                 cb_probe_share,
+                conn_setup_ms,
             );
         }
         c
@@ -384,6 +389,7 @@ pub fn invalid_overrides(o: &CalibrationOverrides) -> Vec<&'static str> {
         ("autoscaleCooldownMs", o.autoscale_cooldown_ms),
         ("retryBaseMs", o.retry_base_ms),
         ("cbOpenMs", o.cb_open_ms),
+        ("connSetupMs", o.conn_setup_ms),
     ];
     let unit_open = [
         (

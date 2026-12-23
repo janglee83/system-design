@@ -1,0 +1,51 @@
+{
+  "id": "no-keepalive-slower",
+  "description": "Clients open a new connection for every request: DNS, TCP and TLS add about 60 ms to each one.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client",
+          "config": {
+            "keepAlive": false
+          }
+        },
+        {
+          "id": "lb",
+          "kind": "lb",
+          "replicas": 2
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-lb",
+          "from": "users",
+          "to": "lb",
+          "kind": "http"
+        },
+        {
+          "id": "lb-web",
+          "from": "lb",
+          "to": "web",
+          "kind": "http"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 2000,
+      "arrivals": "uniform"
+    },
+    "seed": 18
+  },
+  "expect": {
+    "p50": {
+      ">=": 60
+    }
+  }
+}

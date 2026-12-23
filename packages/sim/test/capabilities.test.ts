@@ -45,7 +45,7 @@ describe("capabilities", () => {
     expect(c.nodeOverrideKeys).toEqual(["costPerMonth", "rpsPerInstance", "serviceMs"]);
     expect(c.configKeys["web-server"]).toEqual(expect.arrayContaining(["cpu", "memoryGb", "autoscale", "circuitBreaker", "idGenerator", "fanout"]));
     expect([...c.configKeys["web-server"]!].sort()).toEqual(c.configKeys["web-server"]);
-    expect(c.configKeys["client"]).toEqual(["retries", "retryBackoff"]);
+    expect(c.configKeys["client"]).toEqual(["keepAlive", "retries", "retryBackoff"]);
     expect(c.calibrationFields).toEqual(Object.keys(sim.defaultCalibration()).sort());
     expect(c.metrics).toContain("p95");
     expect(c.metrics).not.toContain("staleReads");

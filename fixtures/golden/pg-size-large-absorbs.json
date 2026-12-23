@@ -1,0 +1,53 @@
+{
+  "id": "pg-size-large-absorbs",
+  "description": "A large database (twice the medium capacity, at twice the price) takes the same 4,000 queries/s easily.",
+  "input": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "users",
+          "kind": "client"
+        },
+        {
+          "id": "web",
+          "kind": "web-server",
+          "replicas": 2
+        },
+        {
+          "id": "pg",
+          "kind": "postgres",
+          "config": {
+            "size": "large"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "users-web",
+          "from": "users",
+          "to": "web",
+          "kind": "http"
+        },
+        {
+          "id": "web-pg",
+          "from": "web",
+          "to": "pg",
+          "kind": "db"
+        }
+      ]
+    },
+    "workload": {
+      "baseRps": 4000,
+      "arrivals": "uniform"
+    },
+    "seed": 18
+  },
+  "expect": {
+    "availability": {
+      ">=": 0.999
+    },
+    "costPerMonth": {
+      "==": 405
+    }
+  }
+}

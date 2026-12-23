@@ -271,6 +271,7 @@ pub struct CalibrationOverrides {
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_window_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_open_ms: Option<f64>,
     #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub cb_probe_share: Option<f64>,
+    #[serde(default)] #[cfg_attr(feature = "ts", ts(optional))] pub conn_setup_ms: Option<f64>,
 }
 }
 

@@ -104,6 +104,13 @@ fn node_state(n: &Node, model: &dyn ComponentModel, cal: &Calibration) -> NodeRt
             },
         ),
         fanout: Fanout::parse(n.config.get("fanout").and_then(ConfigValue::as_str)),
+        setup_ms: if n.kind == "client"
+            && n.config.get("keepAlive").and_then(ConfigValue::as_bool) == Some(false)
+        {
+            cal.conn_setup_ms
+        } else {
+            0.0
+        },
     }
 }
 
@@ -846,6 +853,9 @@ impl<'a> Engine<'a> {
             n.ok[k] = (1.0 - n.fail_down[k]) * (1.0 - n.fail_reject[k]) * cok;
             n.okd[k] = (1.0 - n.fail_down[k]) * cokd;
             n.path_lat[k] = n.lat_ms + clat;
+            if n.setup_ms > 0.0 {
+                n.path_lat[k] += n.setup_ms;
+            }
         }
         self.tick_stages[i] = stages;
     }

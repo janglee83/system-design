@@ -77,7 +77,7 @@ pub const DYNAMIC: &[&str] = &["autoscaling", "circuit-breaker", "rate-limiting"
 pub const BEHAVIORS: &[&str] = &["fanout", "id_generator", "presence"];
 
 /// Top-level `calibration` override keys (`CalibrationOverrides`, camelCase), sorted.
-pub const CALIBRATION_FIELDS: [&str; 63] = [
+pub const CALIBRATION_FIELDS: [&str; 64] = [
     "autoscaleCooldownMs",
     "autoscaleIntervalMs",
     "autoscaleWarmupMs",
@@ -95,6 +95,7 @@ pub const CALIBRATION_FIELDS: [&str; 63] = [
     "cdnCostPerMonth",
     "cdnRpsPerNode",
     "cdnServiceMs",
+    "connSetupMs",
     "dbOverloadShare",
     "dbStallMs",
     "edgeDelayCacheMs",

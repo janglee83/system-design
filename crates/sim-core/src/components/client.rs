@@ -18,6 +18,7 @@ impl ComponentModel for Client {
             vec![
                 ConfigField::integer("retries", 0.0, 0.0, 5.0),
                 ConfigField::choice("retryBackoff", "exponential", &["fixed", "exponential"]),
+                ConfigField::toggle("keepAlive", true),
             ],
             &[],
         )

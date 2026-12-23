@@ -26,6 +26,7 @@ cacheHitRatio: number | null,
  */
 cdnHitRatio: number | null, 
 /**
- * Most instances up at once on autoscaled nodes (R16). Null without autoscaling.
+ * Most instances running at once, summed over all autoscaled nodes (R16). Null without
+ * autoscaling.
  */
 peakInstances: number | null, };
