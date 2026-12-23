@@ -165,7 +165,19 @@
     "progressValue": "{done} / {total}",
     "scoringTitle": "Cách chấm",
     "scoring": "Mỗi lần chạy được chấm theo các mục tiêu của chế độ bạn chọn và ngân sách của nó. Đạt hết là qua.",
-    "prereqs": "Nên học trước:"
+    "prereqs": "Nên học trước:",
+    "storage": {
+      "local": "Lần thử được lưu trên trình duyệt này"
+    },
+    "status": {
+      "new": "Chưa thử",
+      "tried": "Đã thử",
+      "passed": "Đã qua",
+      "draft": "Bản nháp"
+    },
+    "stars": {
+      "label": "{n}/3 sao"
+    }
   },
   "leaderboard": {
     "title": "Bảng xếp hạng",

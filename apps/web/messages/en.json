@@ -165,7 +165,19 @@
     "progressValue": "{done} / {total}",
     "scoringTitle": "How it is scored",
     "scoring": "Each run is checked against the goals of the mode you pick and its budget. Meet them all to pass.",
-    "prereqs": "Learn first:"
+    "prereqs": "Learn first:",
+    "storage": {
+      "local": "Attempts are saved in this browser"
+    },
+    "status": {
+      "new": "Not started",
+      "tried": "Tried",
+      "passed": "Passed",
+      "draft": "Draft"
+    },
+    "stars": {
+      "label": "{n} of 3 stars"
+    }
   },
   "leaderboard": {
     "title": "Leaderboard",
