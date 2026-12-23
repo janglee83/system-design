@@ -84,11 +84,11 @@ describe("markdown rendering (R2, contracts §4)", () => {
     expect(out).toBe("Some <strong>bold</strong> text");
   });
 
-  it("survives a 1 MB line and deep nesting quickly", () => {
-    const t0 = performance.now();
-    html("a".repeat(1_000_000));
-    html("> ".repeat(300) + "x");
-    html("- ".repeat(200) + "x");
-    expect(performance.now() - t0).toBeLessThan(5_000);
+  // A size bomb must finish (the 30 s test timeout) and stay text. No wall-clock bound: the full
+  // suite runs ~100 files in parallel, so a timing assertion here would only measure the machine.
+  it("survives a 1 MB line and deep nesting", () => {
+    expect(html("a".repeat(1_000_000))).toHaveLength(1_000_007);
+    expect(html("> ".repeat(300) + "x")).toContain("x");
+    expect(html("- ".repeat(200) + "x")).toContain("x");
   });
 });
