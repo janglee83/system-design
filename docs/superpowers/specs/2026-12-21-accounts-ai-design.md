@@ -1,7 +1,7 @@
 # Sub-project 6: Accounts, progress sync, leaderboard, AI tutor — Design
 
 Date: 2026-12-21
-Status: Draft, awaiting owner review
+Status: Approved (2026-12-23), amended by the cross-sub-project contracts
 
 ## 1. Goal
 
@@ -151,20 +151,11 @@ result with the Drizzle schema (no drift).
 
 ### 5.2 Progress: an event log with a shared reducer
 
-Progress is a list of **progress events** (`lesson.read`, `experiment.step-passed`,
-`experiment.predicted`, `check.answered`, `challenge.attempted`, `challenge.passed`,
-`hint.revealed`, `takeaway.reviewed`, …; the full list is a contract with sub-projects 4 and 5,
-§13). The progress the UI shows is `reduceProgress(events)`, a pure function in
-`features/account/progress/model.ts` used by both the browser and the server.
-
-The reducer is built so the merge is conflict-free:
-
-- order-independent (events are sorted by `(occurredAt, id)` before folding; monotonic fields such
-  as "done" or "best score" never go backwards),
-- idempotent (duplicate ids are ignored),
-- so the union of two devices' event sets always gives the same result on both.
-
-Property tests (fast-check) prove these three laws on random event sets.
+Amended (cross-contracts §3): progress is sub-project 4's local store, which appends one
+`ProgressEvent` (`{ id, v: 1, occurredAt, cause, change }`) per `apply`. Its reducer is
+sub-project 4's `merge.ts`, whose merge laws are commutative, associative and idempotent, so sync
+is a set union of events. This sub-project syncs the event log through `ProgressSyncPort`
+(`pending`, `acknowledge`, `ingest`) and never writes progress itself.
 
 Sync: `POST /api/sync/progress { since, events[] }` stores new events (dedup by `(user_id, id)`)
 and returns every event with `seq > since` plus the new cursor. Up to 500 events per request; the
@@ -266,7 +257,7 @@ progress events plus attempt submissions).
 
 ### 7.2 Model and request shape
 
-- **Model:** `claude-sonnet-5-5` by default, as the brief asks, set by `SD_TUTOR_MODEL`. Reasoning:
+- **Model:** `claude-sonnet-5-5` (owner decision A3, `TutorLimits`), set by `SD_TUTOR_MODEL`. Reasoning:
   tutoring short questions about one design is everyday reasoning where Sonnet 5.5 is strong, and at
   $2 / $10 per million tokens it costs half of Claude Opus 5.5 ($4 / $20). The owner can switch to
   `claude-opus-5-5` for higher quality or `claude-haiku-5-5` for `chaos` only (§16).
@@ -438,101 +429,12 @@ OAuth provider or Anthropic API is called in CI.
 
 ## 13. Contracts with other sub-projects
 
-Sub-projects 4 and 5 are drafting their specs in parallel. These are the contracts sub-project 6
-expects; they will be reconciled before implementation starts, and the shared types live in one
-file (`apps/web/src/features/account/contracts.ts`) that the other sub-projects import.
-
-**Owner rule (2026-12-21): cross-module work is done in separate integration tasks.** This branch
-builds the server, auth, sync, leaderboard and tutor against the contracts below, using fakes in
-tests (a fake challenge-input builder, a fake content source, a fake engine-backed grader where the
-real one belongs to another sub-project). It does not edit lessons (4), challenges (5), engine 1b
-or content workflow (7) code. Every connection point is listed in the plan's section "Integration
-tasks (not executed in this branch)" as `INT-6-n`, with its contract, what to wire and its
-acceptance test; the coordinator collects them into an integration plan on its own branch.
-
-### 13.1 `ProgressStore` (sub-projects 4 and 5 consume, 6 provides)
-
-Today `apps/web/src/learn/progress-store.ts` has `load()`/`save(Progress)` over
-`{ doneLessons, passedChallenges }`. Proposed v2, backward compatible:
-
-```ts
-export type ProgressEvent =
-  | { id: string; type: "lesson.read"; lessonId: string; occurredAt: number }
-  | { id: string; type: "experiment.step-passed"; lessonId: string; step: string; occurredAt: number }
-  | { id: string; type: "experiment.predicted"; lessonId: string; step: string; choice: string; correct: boolean; occurredAt: number }
-  | { id: string; type: "check.answered"; lessonId: string; question: string; choice: string; correct: boolean; occurredAt: number }
-  | { id: string; type: "challenge.attempted"; challengeId: string; modeId: string; attemptId: string; passed: boolean; score: number; stars: number; occurredAt: number }
-  | { id: string; type: "challenge.passed"; challengeId: string; modeId: string; attemptId: string; stars: number; occurredAt: number }
-  | { id: string; type: "hint.revealed"; challengeId: string; level: 1 | 2 | 3; occurredAt: number }
-  | { id: string; type: "takeaway.reviewed"; lessonId: string; takeaway: string; grade: 0 | 1 | 2 | 3; occurredAt: number };
-
-export interface ProgressSnapshot extends Progress {          // Progress = today's shape
-  lessons: Record<string, { status: "in-progress" | "done"; stepsPassed: string[]; lastAt: number }>;
-  challenges: Record<string, { modes: Record<string, { bestScore: number; bestStars: number; passed: boolean }>; hintsRevealed: 0 | 1 | 2 | 3; lastAt: number }>;
-  lastActivity: { kind: "lesson" | "challenge"; id: string; at: number } | null;
-}
-
-export interface ProgressStore {
-  load(): Promise<ProgressSnapshot>;
-  record(event: Omit<ProgressEvent, "id" | "occurredAt">): Promise<ProgressSnapshot>; // id and time added by the store
-  subscribe(listener: (s: ProgressSnapshot) => void): () => void;                    // fires on local and remote changes
-  /** @deprecated v1 compatibility: diffs against the snapshot and records the missing events. */
-  save(p: Progress): Promise<void>;
-}
-
-export function useProgressStore(): ProgressStore; // from features/account; local store when signed out
-```
-
-Ask to sub-projects 4 and 5: record events through `record()` instead of saving whole snapshots;
-new event types are added to this union by PR to `contracts.ts`, with a reducer case and a test.
-
-### 13.2 Challenge attempts (sub-project 5 provides the pure parts, 6 stores and verifies)
-
-```ts
-// Sub-project 5, pure and server-safe (no DOM, no "use client"), e.g. apps/web/src/challenges/model/input.ts
-export function buildChallengeInput(challenge: Challenge, modeId: string, design: Design): SimInput;
-export function challengeGoals(challenge: Challenge, modeId: string): Goal[]; // includes the implicit `budget` goal
-export function contentHash(challenge: Challenge): string;                     // stable hash of challenge.json
-
-// Sub-project 6 contract, what the client submits
-export interface AttemptSubmission {
-  id: string;                 // client UUID, idempotent
-  challengeId: string; modeId: string;
-  design: Design;             // designFormatVersion 1
-  contentHash: string; engineVersion: string;
-  hintsUsed: 0 | 1 | 2 | 3;
-  claimed: Verdict;           // what the browser computed; stored, never trusted
-}
-export interface AttemptRecord extends Omit<AttemptSubmission, "claimed"> {
-  status: "verified" | "rejected" | "stale";
-  rejectCode?: "attempt.overrides" | "attempt.locked" | "attempt.limits" | "attempt.stale" | "attempt.invalid";
-  verified?: Verdict & { costPerMonth: number; p95: number };
-  createdAt: number;
-}
-export interface AttemptService {                 // from features/account
-  submit(a: AttemptSubmission): Promise<AttemptRecord | { queued: true }>; // queued when signed out or offline
-  history(challengeId: string, modeId?: string): Promise<AttemptRecord[]>;
-}
-```
-
-### 13.3 Tutor entry points (sub-projects 3, 4, 5 place a button, 6 provides the panel)
-
-```ts
-export function TutorButton(props: {
-  mode: "ask" | "explain" | "chaos";
-  lessonId?: string; challengeId?: string; modeId?: string;
-  getDesign?: () => Design;            // only read when the learner allows it, or for explain/chaos
-  onChaos?: (faults: Fault[]) => void; // chaos mode result, for sub-project 5's mode picker
-}): JSX.Element;                        // renders disabled with a reason when the tutor is off
-```
-
-### 13.4 Engine (sub-project 1b) and content workflow (sub-project 7)
-
-- The server reads `engineVersion()` from `@sd/sim`; any engine change that alters results must
-  bump it, so `leaderboard:reverify` runs. Sub-project 1b's new override fields, if any, are added
-  to the ranked-attempt override check (one list, tested).
-- The tutor reads lesson and challenge prose through `@sd/content` loaders by id; sub-project 7
-  keeps the section headings in content spec §5 stable.
+Superseded by `docs/superpowers/specs/2026-12-23-cross-contracts.md` (types in
+`apps/web/src/contracts/**`). In short: one progress model owned by sub-project 4, synced by this
+sub-project through `ProgressSyncPort`; the server never writes progress; attempts are submitted
+as graphs and verified with sub-project 5's `ChallengeRules`; the tutor takes a `TutorRequest` and
+reads `ProseText` and `TutorLearnerState` on the server. Cross-module wiring is in the integration
+plan (`INT-C-*`), not on this branch.
 
 ## 14. Feature-parity rows
 

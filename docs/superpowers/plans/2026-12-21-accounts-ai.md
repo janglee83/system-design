@@ -14,6 +14,26 @@
 
 **Feature checklist:** `docs/feature-parity.md` (rows marked 6; spec §14)
 
+## Amendments: cross-sub-project contracts (2026-12-23)
+
+`docs/superpowers/specs/2026-12-23-cross-contracts.md` §11.3 overrides this plan wherever they differ. Shared types come from `@/contracts` (`apps/web/src/contracts/**`, types only, never edited on this branch; a needed change stops work and goes to the coordinator). `features/account/contracts.ts` only re-exports `@/contracts`.
+
+| Task | Amendment |
+|---|---|
+| Global | One progress model (contracts §3): sp4's `ProgressStore`, `ProgressSnapshot`, `ProgressEvent` (`{ id, v: 1, occurredAt, cause, change }`) and `ProgressSyncPort`. This branch has no own event union, snapshot, store or reducer. The server never writes progress. Owner decisions A1–A5 are recorded; local accounts stay off (A4). |
+| 1 | Replaced: `features/account/contracts.ts` re-exports; `learnerState(events): TutorLearnerState` and `revealedHints(events, challengeId)`, pure, with tests. `fast-check` stays for sync and budget property tests. |
+| 3 | `progress_events` adds `cause` (text, not null). `type` = `change.type`, `subject_id` = record id (`lessonId`, `challengeId`, `levelId`, or the lesson id of `lastLesson`), `payload` = the whole event (≤ 4096 bytes UTF-8). |
+| 9 | Local accounts stay behind `SD_LOCAL_ACCOUNTS`, unset in `.env.example`; `docs/deploy.md` says not to enable it. |
+| 13 | Events are validated with an envelope schema: `id` uuid, `v: 1`, `occurredAt` finite, `cause` ∈ `ProgressCause`, `change.type` ∈ `CauseChangeMap[cause]`, serialized ≤ 4096 bytes, ≤ 500 per request. INT-C-11 swaps it for sp4's `parseEvent`. |
+| 15–17 | Task 17's stores and provider are deleted. Progress sync is `syncProgress(port: ProgressSyncPort, api, cursorStore)` looping `pending(500)` → POST → `acknowledge` → `ingest` while `more`, tested with an in-memory fake port. Design sync is unchanged. "Keep separate" goes through an injected `moveLocalProgressAside()`, faked here, wired in INT-C-11. |
+| 20 | `verifyAttempt(rules: ChallengeRules, pool, submission: AttemptSubmission)`: the submission carries `graph` only. Stale hash or engine version → `attempt.stale`; unknown challenge → `attempt.unknown-challenge`; `rules.officialGraph` code → rejected; plus the server's own scan of `graph` for per-node overrides (defence in depth). Grade with `challengeGoals` and the shared star rule (`{ bonusRatio: 0.8 } satisfies StarRule`); store `claimMatched`. |
+| 21 | No progress events from verified results. `GET /api/attempts` returns `AttemptRecord[]`. |
+| 22, 24 | `LeaderboardClient` / `LeaderboardRow` / `LeaderboardBoard` from the contract; handle only (A5). |
+| 25, 26 | Profile pages take a `ProgressSnapshot` from a provider port (faked here) and topics as input (INT-C-15 passes sp4's `conceptGraph`). |
+| 27–31 | Body is `TutorRequest`; content from `TutorContentSource` returning `ProseText` (fake here); learner state from `learnerState(events)` of the user's synced events; limits `{ … } satisfies TutorLimits`; errors are `TutorErrorCode`. Context tests include "no quiz answers before submission", "no unrevealed hints", "no reference or naive designs". |
+| 32 | `TutorButton(props: TutorButtonProps)`; also exports `tutorLabContribution(props): LabExtensionContribution` (id `tutor`, order 10) for INT-C-18. |
+| 34 | Deploy guide targets A1. `ANTHROPIC_API_KEY` is set only in the host's secret store by the owner (A2); deploying and setting the key need the owner's confirmation. |
+
 ## Rulings on spec ambiguities and owner decisions
 
 Rows marked **OD** are owner decisions; the plan implements the recommended default unless the owner overturns it before Phase 1 starts.
@@ -118,17 +138,17 @@ Each task: write the failing test, run it and see it fail for the expected reaso
 
 ## Phase 1: Contracts and foundations
 
-### Task 1: Contracts and the progress reducer
+### Task 1: Contract re-exports and learner state
 
-**Files:** Create `apps/web/src/features/account/contracts.ts`, `apps/web/src/features/account/progress/model.ts`, `model.test.ts`. Add dev dependency `fast-check`.
+**Files:** Create `apps/web/src/features/account/contracts.ts` (re-exports `@/contracts` only), `apps/web/src/features/account/progress/learner.ts`, `learner.test.ts`. Add dev dependency `fast-check` (Task 2 pins it).
 
-**Interfaces:** Produces the types of spec §13 (`ProgressEvent`, `ProgressSnapshot`, `ProgressStore`, `AttemptSubmission`, `AttemptRecord`, `AttemptService`, `ChallengeRules`, `TutorContentSource`, `TutorButtonProps`) and `reduceProgress(events): ProgressSnapshot`, `toLegacyProgress(s): Progress`, `eventsFromLegacy(p): ProgressEvent[]`.
+**Interfaces:** `learnerState(events: readonly ProgressEvent[], subject: TutorSubject): TutorLearnerState`, `revealedHints(events, challengeId): string[]`.
 
-- [ ] **Step 1: Failing tests.** Unit cases: `lesson.read` marks done; `experiment.step-passed` adds steps without duplicates; `challenge.passed` sets `passed` and keeps the best stars; `hint.revealed` keeps the max level; `lastActivity` is the event with the greatest `(occurredAt, id)`. Property tests (fast-check, 500 runs): shuffling events gives a deep-equal snapshot; duplicating any subset gives the same snapshot; `reduce(a ∪ b)` equals on both "devices". `toLegacyProgress(reduceProgress(eventsFromLegacy(p)))` round-trips today's `Progress`.
-- [ ] **Step 2: Run and see them fail** (module missing).
-- [ ] **Step 3: Implement** a sort by `(occurredAt, id)`, dedup by id, then a fold with monotonic updates only.
+- [ ] **Step 1: Failing tests:** revealed hints are the sorted union of `hintsRevealed` across every `challenge` change for that challenge; lesson step is the `stepIndex` of the latest lesson change for the subject lesson (ties by event id); misconceptions are the union of experiment and check misconceptions; `submittedAnswers` is null until a `check.submitted`/`check.passed` event exists, then the latest `lastAnswers`; shuffling and duplicating events gives the same state (fast-check).
+- [ ] **Step 2: Run and see them fail.**
+- [ ] **Step 3: Implement** as pure folds.
 - [ ] **Step 4: Run and pass.**
-- [ ] **Step 5: Commit** `feat(account): contracts and an order-independent progress reducer`
+- [ ] **Step 5: Commit** `feat(account): contract re-exports and learner state for the tutor`
 
 ### Task 2: Postgres in compose, dependency pins, env files
 
@@ -260,15 +280,9 @@ Each task: write the failing test, run it and see it fail for the expected reaso
 - [ ] **Step 2–4.**
 - [ ] **Step 5: Commit** `feat(account): merge local data on sign-in, keep-or-clear on sign-out`
 
-### Task 17: Account-backed `ProgressStore`
+### Task 17: (deleted by the contracts amendment)
 
-**Files:** `src/features/account/progress/{local-store.ts,account-store.ts,provider.tsx}`, tests.
-
-**Interfaces:** `createLocalProgressStore()` (events in `sd-account`, migrates today's `kv.progress` into events once, read-compatible with `localProgress`), `createAccountProgressStore(sync)`, `ProgressStoreProvider`, `useProgressStore()`.
-
-- [ ] **Step 1: Failing tests:** `record()` adds id and time, persists, notifies subscribers; legacy `save(p)` records only missing events; remote events from sync notify subscribers; signed out the provider gives the local store; the one-time migration from `kv.progress` is idempotent. No sub-project 4/5 file is changed (R24); wiring is INT-6-1.
-- [ ] **Step 2–4.**
-- [ ] **Step 5: Commit** `feat(account): local and account-backed ProgressStore behind one provider`
+The local store is sp4's. Its sync is Task 15's `syncProgress`; wiring is INT-C-11.
 
 ### Task 18: Sync indicator and sync e2e
 
@@ -432,20 +446,7 @@ Each task: write the failing test, run it and see it fail for the expected reaso
 
 ## Integration tasks (not executed in this branch)
 
-Collected by the coordinator into a separate integration plan on its own branch. Each assumes this branch and the other sub-project's branch are both merged into `release/v1`.
-
-| Id | Modules involved | Contract | What to wire | Acceptance test |
-|---|---|---|---|---|
-| INT-6-1 | 6 `features/account/progress` ↔ 4 Learn/lessons (`apps/web/src/learn/**`, lesson pages) | `ProgressStore` v2 (spec §13.1), `useProgressStore()` | Replace `localProgress` in `LearnView.tsx` and every sub-project 4 caller with `useProgressStore()`; record `lesson.read`, `experiment.step-passed`, `experiment.predicted`, `check.answered`, `takeaway.reviewed` through `record()` instead of whole-snapshot saves; mount `ProgressStoreProvider` in the shell layout | E2E: signed out, finish a lesson in context A; sign in; context B (same user) shows it done in Learn and Profile; gating unlocks the next level in both; existing sub-project 4 suite green |
-| INT-6-2 | 6 progress ↔ 5 challenges (progress side) | `ProgressStore` v2 events `challenge.attempted`, `challenge.passed`, `hint.revealed` | Sub-project 5 records hint reveals and results through the store; its local attempt history reads from `AttemptService.history()` when signed in | E2E: reveal hint 2 and pass a mode; another device shows the challenge passed with 2 hints; level gate opens |
-| INT-6-3 | 6 `server/attempts/verify` ↔ 5 challenge model (`buildChallengeInput`, `challengeGoals`, `contentHash`) ↔ content loaders | `ChallengeRules` (spec §13.2) | Implement `ChallengeRules` on the server from sub-project 5's pure functions and the content loader; replace `fake-rules.ts` in the route wiring; remove the test-only fixture challenge path from the build | Server test: for every published challenge and mode, the reference design verifies as passed and the naive design as failed, and each verdict equals the browser verdict (golden comparison) |
-| INT-6-4 | 6 `AttemptService` ↔ 5 result modal / attempt flow | `AttemptSubmission` / `AttemptRecord` | After a graded run, sub-project 5 calls `submit()`; the result modal shows "verified" / reject reason; attempt diff uses server history | E2E: pass a mode signed in → attempt appears in history and, after opt-in, on the leaderboard; editing calibration then submitting shows `attempt.overrides` |
-| INT-6-5 | 6 `features/tutor` ↔ 3 Lab (`apps/web/src/lab/**`) | `TutorButton` props (spec §13.3) | Place `TutorButton mode="explain"` in the Lab result area and `mode="ask"` in Help; `getDesign` from the design store | E2E (fake provider): run in Lab → Explain → streamed answer; tutor off → disabled button with reason |
-| INT-6-6 | 6 `server/tutor/context` ↔ content loaders (2/7) ↔ 4 lessons | `TutorContentSource` (`lessonText(id, locale)`, `challengeText(id, locale, maxHintLevel)`) | Real implementation over `@sd/content` / `apps/web/src/content/load.ts`; hint level from the user's events; `TutorButton mode="ask"` on lesson pages | Server test: for every published lesson and challenge the source returns the required sections and never the reference/naive graphs; E2E: ask on a lesson page |
-| INT-6-7 | 6 tutor ↔ 5 challenge workspace and mode picker | `TutorButton` `mode="ask"`/`"explain"`/`"chaos"`, `onChaos(faults)` | Ask and Explain buttons in the challenge workspace; "AI chaos" entry in the mode picker that runs the returned faults | E2E (fake provider): chaos returns valid faults, the mode runs with them; invalid kinds never reach the engine |
-| INT-6-8 | 6 server engine pool ↔ 1b engine | `engineVersion()`, override field list in `verify.ts` | After 1b merges: add any new override fields to the ranked-attempt check; confirm `engineVersion()` bumped; run `leaderboard:reverify` in the deploy step | Server test: golden fixtures byte-equal between pool and in-process; a 1b override field in a submission → `attempt.overrides` |
-| INT-6-9 | 6 leaderboard/profile ↔ 7 content workflow | `contentHash`, curriculum `levels.json` scores and concepts | Content publish pipeline triggers `leaderboard:reverify` when challenge content hashes change; profile skills map reads concepts from the generated curriculum | Test: changing a published challenge's goal marks affected best rows `stale`; skills map lists every curriculum concept |
-| INT-6-10 | 6 profile "Designs" + sync ↔ 3 Lab designs dialog | `sd-lab` designs + `sd-account` sync metadata | Show a sync badge in the Lab designs dialog and trigger a sync after save (instead of waiting for the debounce poll) | E2E: save in Lab, badge goes from "syncing" to "synced" within 5 s on a second context |
+Superseded by the integration plan `docs/superpowers/plans/2026-12-23-integration.md` (INT-C-11 progress sync, INT-C-12 attempts, INT-C-13 real challenge rules and the leaderboard, INT-C-14 re-verification triggers, INT-C-15 profile, INT-C-16 Lab designs badge, INT-C-17 tutor content and learner state, INT-C-18 tutor in the Lab, INT-C-19 tutor in the challenge workspace and AI chaos, INT-C-20 explanations of 1b codes).
 
 ## Appendix: pinned server dependency versions
 
