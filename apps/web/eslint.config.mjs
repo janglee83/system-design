@@ -42,6 +42,11 @@ const config = [
     },
   },
   {
+    // Lesson and concept content renders through the sanitized markdown pipeline only (sub-project 4).
+    files: ["src/learn/**/*.{ts,tsx}"],
+    rules: { "react/no-danger": "error" },
+  },
+  {
     // Type-aware rules. An unhandled promise hides engine and storage failures.
     files: ["**/*.{ts,tsx}"],
     languageOptions: {
